@@ -1,0 +1,14 @@
+{
+  "name": "claude-code-actor-critic",
+  "version": "0.1.0",
+  "private": false,
+  "type": "module",
+  "description": "Actor-Critic workflow plugin for Claude Code",
+  "license": "MIT",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "validate": "claude plugin validate ."
+  },
+  "files": [".claude-plugin/", "commands/", "hooks/", "scripts/", "README.md", "LICENSE"]
+}
