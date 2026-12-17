@@ -153,7 +153,13 @@ async function runCritic(prompt, state) {
       throw new Error(
         `Critic returned an invalid response: ${(response.result ?? "").slice(0, 500)}`,
       );
-    const calls = readFileSync(handoffPath, "utf8")
+    let handoffText = "";
+    try {
+      handoffText = readFileSync(handoffPath, "utf8");
+    } catch (error) {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
+    }
+    const calls = handoffText
       .trim()
       .split("\n")
       .filter(Boolean)
