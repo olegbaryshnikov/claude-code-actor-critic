@@ -6,6 +6,6 @@
   "license": "MIT",
   "repository": "https://github.com/olegbaryshnikov/claude-code-actor-critic",
   "icon": "./.claude-plugin/icon.png",
-  "network": { "hosts": ["api.anthropic.com", "api.z.ai", "api.openai.com"] },
+  "network": { "hosts": ["api.anthropic.com", "api.openai.com"] },
   "keywords": ["actor-critic", "review", "workflow"]
 }

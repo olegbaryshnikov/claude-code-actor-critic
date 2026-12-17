@@ -1,25 +1,19 @@
-# Port design and verification status
+# Design
 
-## Reference
+The plugin keeps Actor and Critic in separate Claude Code sessions. The Critic subprocess runs with `--bare` and `--strict-mcp-config`, resumes its own session id, and receives the original task, queued clarifications, and assistant output for the current prompt boundary. It does not inherit the Actor transcript.
 
-Behavioral reference: `pi-actor-critic` revision `08766e651d71f9411949a9dc6024bfa5aa0ebc84` (PR #1 was open/unmerged when porting began). Core invariants carried into this port: Critic reviews independently; actionable request is transferred verbatim; private Critic review text is not Actor context; the Critic session persists; finish requires verification; errors must never be mislabeled as success.
+The Critic returns through a temporary, private MCP server exposing two structured tools:
 
-## Claude Code adaptation
+- `submit_followup({ prompt, review? })`: `prompt` becomes the Actor's Stop-hook continuation; `review` is returned to the user through `systemMessage` only.
+- `finish_task({ summary? })`: the summary is shown to the user without resuming the Actor.
 
-- `Stop` runs the Critic in a distinct `claude -p --output-format json` process and uses `--resume <criticSessionId>` across reviews. No plugin directory is passed to the child, preventing recursion.
-- A valid `DECISION:FOLLOWUP:` payload maps to `decision:block` plus reason. `DECISION:FINISH:` maps to a user-facing `systemMessage`. The intentionally narrow decision parser rejects blank and ambiguous outputs.
-- `UserPromptSubmit` queues mid-cycle clarifications in the same private per-session state file, blocking their delivery to Actor. `/actor-critic:critic` queues an explicit Critic note. `/actor-critic:actor-critic on|off|reset|status|framing|mid-task|max|model|actor-lang|critic-lang` controls that Actor session.
-- State uses an owner-only directory, atomic writes, and a SHA-256 key over cwd + Claude session ID. Global config is `~/.claude/actor-critic/config.json`; env overrides are model and max iterations; per-session command overrides apply after those for framing, target, max, model, and languages.
-- Critic tool selection maps the reference names to Claude built-ins through `--tools`; effort/model flags pass through where supported.
+Per-session state lives in an owner-only directory keyed by working directory and Claude session id. State writes are atomic and serialized. A generation check discards a Critic result if the session was disabled, reset, or reconfigured while the subprocess ran. Clarifications accepted during a review are preserved and make that result stale rather than being cleared from an old snapshot.
 
-## Implemented vs deferred reference behavior
+The Stop hook groups assistant text by the host transcript's `turnPromptId`, uses `last_assistant_message` as the final text, and ignores other prompts. If the transcript is unavailable or lacks a prompt id, it falls back to the final message field. The transcript may lag; the final message field remains authoritative for the last assistant response.
 
-Implemented: baseline defaults/config validation, the 11 locale dictionaries and prompt-template renderers ported as dependency-free ES modules, follow-up framing, model/tool/effort options, persistent Critic session, private mid-task queue, per-session enable/reset/status, max iterations, fail-open errors, and deterministic tests.
+## Current boundaries
 
-Deferred/limited: `criticReviewCheckpoint` and `formulateTaskWithCritic` are represented in config defaults but not executed. Command hooks are non-interactive, and UserPromptSubmit supports blocking/context injection but not a documented prompt-rewrite field. A future in-process mod or carefully designed command/skill UX is needed for those semantics. Trusted project-specific config/precedence layers, file-backed templates, initial-task/image continuity, exact transcript squashing, and exhaustive reset/abort/dismissal races are also not yet ported. The CLI hook runner's noninteractive lifecycle cannot promise pi's TUI checkpoint semantics.
-
-## Evidence
-
-Feasibility P1–P7 passed with Claude Code CLI 2.1.351 against a scripted Anthropic-compatible local endpoint: headless CLI, resume, Stop-block continuation, MCP registration/call, UserPromptSubmit blocking, two Actor iterations with one resumed Critic, `systemMessage` notice channel, and interrupt handling. A second real-CLI run after integration passed two Actor iterations and produced Actor result `Actor iteration two, applied: FIXED.`. The Z.AI smoke was attempted through a workspace-local LiteLLM proxy at the official Anthropic-compatible base URL with model `glm-5.4`; Z.AI returned HTTP 429/code `1113` (insufficient balance or no resource package). This is a provider-side billing/quota failure, so no live-model success or quality claim is made. The provider key and proxy master key were kept in an owner-only local env file outside the repository.
-
-Deterministic tests currently cover decision parsing, config defaults/validation, prompt rendering integration, private prompt queue semantics, and a fake-child end-to-end handoff/resume. Run `npm test`; validate the plugin with `claude plugin validate .`.
+- Initial task formulation is not implemented and configuration enabling it is rejected. The optional pre-review checkpoint is a Mods `classic.Stop` handler backed by `$.ui.ask`; it defaults off and is skipped when the session is headless or the question is dismissed.
+- Image/attachment continuity and trust-aware project-level configuration precedence are not implemented.
+- Claude Code's managed plugins remain under organization policy even when the Critic subprocess uses `--bare`; no permission bypass is applied.
+- The Critic subprocess is separate from the Actor transcript but is not an OS-level sandbox. Its configured tools still operate under the host's normal permissions and approvals.

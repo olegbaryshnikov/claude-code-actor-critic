@@ -8,7 +8,7 @@ An experimental Claude Code plugin that runs an independent Critic review after 
 claude --plugin-dir /absolute/path/to/claude-code-actor-critic
 ```
 
-Start a task normally. Useful in-session controls are `/actor-critic:actor-critic status|on|off|reset|framing <user|critique>|mid-task <critic|actor>|max <n>|model <id|default>|actor-lang <locale|default>|critic-lang <locale|default>` and `/actor-critic:critic <clarification>` (plugin command namespace). `formulate` and interactive `checkpoint` options are not supported by command hooks. User prompts received during an active review cycle are queued privately for the Critic and blocked from the Actor.
+Start a task normally. Useful in-session controls are `/actor-critic status|on|off|reset|framing <user|critique>|mid-task <critic|actor>|max <n>|model <id|default>|actor-lang <locale|default>|critic-lang <locale|default>|checkpoint <on|off>` and `/critic <clarification>`. The pre-review checkpoint is optional and off by default; headless sessions skip it. Initial Critic task formulation is not implemented and configuration enabling it is rejected. User prompts received during an active review cycle are queued privately for the Critic and blocked from the Actor.
 
 ## Configuration
 
@@ -18,10 +18,10 @@ Create `~/.claude/actor-critic/config.json` (directory permissions are private t
 {
   "enabled": true,
   "followupFraming": "user",
+  "criticReviewCheckpoint": false,
   "maxIterations": 10,
   "actorLanguage": "en",
   "criticLanguage": "en",
-  "criticModel": "glm-5.4",
   "criticThinkingLevel": "high",
   "criticTools": ["read", "bash", "grep", "find", "ls"]
 }
@@ -32,12 +32,10 @@ Create `~/.claude/actor-critic/config.json` (directory permissions are private t
 ## Security and operational behavior
 
 - Critic state is keyed by project directory and Actor session id, stored atomically with owner-only file permissions in `~/.claude/actor-critic/sessions` (override with `ACTOR_CRITIC_STATE_DIR`).
-- The child CLI does not receive this plugin directory, preventing recursive Stop hooks. It runs in the same project and can use configured MCP servers; tool allowlisting is applied from `criticTools`. This is not an OS-level sandbox, and Bash may still modify files, so review all suggested changes.
-- Critic CLI/config/protocol failures fail open (diagnostic on stderr) rather than trapping the Actor. Malformed or ambiguous decision lines are rejected. The maximum iteration guard stops further review.
-- The Stop hook currently reviews `last_assistant_message`; unlike the pi reference's projected-session squashing, it does not yet reconstruct every assistant text block from the turn transcript.
+- The Critic subprocess uses Claude Code's `--bare` and `--strict-mcp-config` modes so user/project plugin hooks and ambient MCP servers are not loaded. Organization-managed plugins remain subject to the host's managed policy. Permission prompts and the host's normal approval rules are not bypassed.
+- The Critic receives only the current task, queued clarifications, and assistant text from the current prompt boundary. Its transcript and `review` note are not included in the Actor's follow-up; the latter is returned through the hook's user-facing `systemMessage`.
+- Critic CLI/config errors fail open with a diagnostic on stderr. Follow-up and completion use structured MCP tools rather than parsing a line of free text.
 
-## Port status and limitations
+## Limitations
 
-The port now includes the core persistent Stop-hook loop, private mid-task clarification queue, per-session enable/reset/status controls, localized prompt resources, basic global configuration validation, tool/model/effort selection, and deterministic tests. Claude Code's command-hook interface does not provide an interactive native input dialog or a supported way for `UserPromptSubmit` to replace the submitted prompt; therefore the reference's pre-review checkpoint and Critic-first task formulation are not implemented in this hook-only build. Per-project trust-aware config layers, file-based prompt overrides, all reference slash-command settings, and the reference's exhaustive lifecycle/abort semantics also remain to be completed. Check [`docs/design.md`](docs/design.md) for the acceptance-test status and next work.
-
-The test suite includes fake-child tests and real CLI compatibility probes were run against a scripted Anthropic-compatible endpoint. Those tests verify protocol behavior, not live provider connectivity or model quality.
+Initial Critic formulation and the optional pre-review interactive checkpoint remain disabled and are rejected when enabled in configuration. Trust-aware project config precedence and image/attachment continuity are not implemented. Transcript reconstruction depends on the host's `turnPromptId` field and falls back to `last_assistant_message` when the transcript is unavailable. Run `npm run check` for local lint and deterministic tests; run `npm run validate` with Claude Code installed for host validation.

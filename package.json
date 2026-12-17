@@ -5,10 +5,27 @@
   "type": "module",
   "description": "Actor-Critic workflow plugin for Claude Code",
   "license": "MIT",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "validate": "claude plugin validate ."
+    "validate": "claude plugin validate .",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "check": "npm run lint && npm test",
+    "prepare": "husky"
   },
-  "files": [".claude-plugin/", "commands/", "hooks/", "scripts/", "README.md", "LICENSE"]
+  "files": [
+    ".claude-plugin/",
+    "hooks/",
+    "scripts/",
+    "README.md",
+    "LICENSE",
+    "LICENSE"
+  ],
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "husky": "^9.1.7"
+  }
 }

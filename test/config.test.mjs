@@ -1,5 +1,5 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import { DEFAULT_CONFIG, loadConfig } from "../scripts/config.mjs";
 
 test("defaults mirror reference loop behavior", () => {
@@ -14,7 +14,9 @@ test("normalizes locale aliases and keeps all supported locales", () => {
   assert.equal(loadConfig({}).prompts.actorInitial.includes("{{task}}"), true);
   assert.ok(loadConfig({}).prompts.reviewCheckpointQuestion);
 });
-test("rejects invalid numeric configuration and accepts unlimited iterations", () => {
+test("rejects invalid values and unsupported formulation while allowing the Mods checkpoint", () => {
   assert.throws(() => loadConfig({ ACTOR_CRITIC_MAX_ITERATIONS: "-2" }), /maxIterations/);
   assert.equal(loadConfig({ ACTOR_CRITIC_MAX_ITERATIONS: "0" }).maxIterations, 0);
+  assert.throws(() => loadConfig({}, { formulateTaskWithCritic: true }), /not supported/);
+  assert.equal(loadConfig({}, { criticReviewCheckpoint: true }).criticReviewCheckpoint, true);
 });
