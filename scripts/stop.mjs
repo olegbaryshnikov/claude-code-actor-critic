@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,24 +16,29 @@ import { currentIterationText } from "./transcript.mjs";
 if (process.env.ACTOR_CRITIC_CHILD === "1") process.exit(0);
 const input = JSON.parse(readFileSync(0, "utf8"));
 const { path: statePath, state } = loadState(input);
+/** @type {import("./runtime-types.d.ts").ActorCriticConfig} */
 let config;
 try {
   config = loadConfig(process.env, state.runtimeOverrides ?? {});
 } catch (error) {
-  console.error(`[actor-critic] ${error.message}`);
+  console.error(`[actor-critic] ${error instanceof Error ? error.message : String(error)}`);
   process.exit(0);
 }
 const MAX_ITERATIONS = config.maxIterations;
 const enabled = config.enabled && state.enabled !== false;
+/** @param {unknown} payload */
 function respond(payload) {
   process.stdout.write(`${JSON.stringify(payload)}\n`);
 }
+/** @param {string} message */
 function fail(message) {
   console.error(`[actor-critic] ${message}`);
   process.exit(0);
 }
+/** @param {string} prompt @param {import("./runtime-types.d.ts").RuntimeState} state */
 async function runCritic(prompt, state) {
-  const dir = mkdtempSync(join(tmpdir(), "actor-critic-"), { mode: 0o700 });
+  const dir = mkdtempSync(join(tmpdir(), "actor-critic-"));
+  chmodSync(dir, 0o700);
   const handoffPath = join(dir, "handoff.jsonl");
   const configPath = join(dir, "mcp.json");
   const serverPath = fileURLToPath(new URL("./handoff-server.mjs", import.meta.url));
@@ -54,6 +59,7 @@ async function runCritic(prompt, state) {
     "json",
   ];
   if (config.criticModel) args.push("--model", config.criticModel);
+  /** @type {Record<string, string>} */
   const toolNames = { read: "Read", bash: "Bash", grep: "Grep", find: "Glob", ls: "Glob" };
   const selectedTools = [
     ...new Set(config.criticTools.map((name) => toolNames[name]).filter(Boolean)),
@@ -66,11 +72,18 @@ async function runCritic(prompt, state) {
       ",",
     ),
   );
-  if (["low", "medium", "high", "xhigh", "max"].includes(config.criticThinkingLevel))
+  if (
+    typeof config.criticThinkingLevel === "string" &&
+    ["low", "medium", "high", "xhigh", "max"].includes(config.criticThinkingLevel)
+  )
     args.push("--effort", config.criticThinkingLevel);
   if (state.criticSessionId) args.push("--resume", state.criticSessionId);
   args.push("--", prompt);
-  const env = { ...process.env, ACTOR_CRITIC_HANDOFF_FILE: handoffPath, ACTOR_CRITIC_CHILD: "1" };
+  const env = /** @type {NodeJS.ProcessEnv} */ ({
+    ...process.env,
+    ACTOR_CRITIC_HANDOFF_FILE: handoffPath,
+    ACTOR_CRITIC_CHILD: "1",
+  });
   delete env.CLAUDE_PLUGIN_ROOT;
   try {
     const output = await new Promise((resolve, reject) => {
@@ -79,11 +92,15 @@ async function runCritic(prompt, state) {
         env,
         stdio: ["ignore", "pipe", "pipe"],
       });
+      /** @type {string[]} */
       const stdout = [];
+      /** @type {string[]} */
       const stderr = [];
       let cancelled = false;
       let settled = false;
+      /** @type {NodeJS.Timeout | undefined} */
       let killTimer;
+      /** @type {import("node:fs").FSWatcher | undefined} */
       let watcher;
       const timeout = setTimeout(abort, 600_000);
       const onSignal = () => abort();
@@ -94,6 +111,7 @@ async function runCritic(prompt, state) {
         process.removeListener("SIGTERM", onSignal);
         process.removeListener("SIGINT", onSignal);
       };
+      /** @template T @param {(value: T) => void} fn @param {T} value */
       const finish = (fn, value) => {
         if (settled) return;
         settled = true;
@@ -155,7 +173,7 @@ if (state.phase === "finished") process.exit(0);
 
 try {
   let snapshot = state;
-  let batch = Array.isArray(snapshot.clarifications) ? snapshot.clarifications : [];
+  let batch = snapshot.clarifications;
   let consumedIds = batch.map((item) => item.id);
   let firstTaskReview = !snapshot.taskReviewed;
   let priorReview = "";
@@ -252,9 +270,9 @@ try {
     const previousIds = new Set(consumedIds);
     const latest = loadState(input).state;
     if (latest.generation !== snapshot.generation || latest.enabled === false) process.exit(0);
-    batch = (latest.clarifications ?? []).filter((item) => !previousIds.has(item.id));
+    batch = latest.clarifications.filter((item) => !previousIds.has(item.id));
     if (batch.length === 0) process.exit(0);
-    consumedIds = (latest.clarifications ?? []).map((item) => item.id);
+    consumedIds = latest.clarifications.map((item) => item.id);
     snapshot = { ...latest, criticSessionId: snapshot.criticSessionId, criticInitialized: true };
     firstTaskReview = false;
   }

@@ -12,6 +12,7 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+/** @param {import("./runtime-types.d.ts").SessionInput} input @param {NodeJS.ProcessEnv} [env] */
 export function statePathFor(input, env = process.env) {
   const sessionId = String(input.session_id ?? "unknown");
   const key = createHash("sha256")
@@ -25,6 +26,7 @@ export function statePathFor(input, env = process.env) {
   return join(dir, `${key}.json`);
 }
 
+/** @param {string} sessionId @returns {import("./runtime-types.d.ts").RuntimeState} */
 export function freshState(sessionId) {
   return {
     sessionId,
@@ -42,6 +44,7 @@ export function freshState(sessionId) {
   };
 }
 
+/** @param {import("./runtime-types.d.ts").SessionInput} input @param {NodeJS.ProcessEnv} [env] @returns {{path: string, state: import("./runtime-types.d.ts").RuntimeState}} */
 export function loadState(input, env = process.env) {
   const path = statePathFor(input, env);
   try {
@@ -54,6 +57,7 @@ export function loadState(input, env = process.env) {
   return { path, state: freshState(String(input.session_id ?? "unknown")) };
 }
 
+/** @template T @param {string} path @param {() => T} action @returns {T} */
 function withLock(path, action) {
   const lock = `${path}.lock`;
   const wait = new Int32Array(new SharedArrayBuffer(4));
@@ -63,7 +67,7 @@ function withLock(path, action) {
       descriptor = openSync(lock, "wx", 0o600);
       break;
     } catch (error) {
-      if (error.code !== "EEXIST") throw error;
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "EEXIST") throw error;
       Atomics.wait(wait, 0, 0, 20);
     }
   }
@@ -76,6 +80,7 @@ function withLock(path, action) {
   }
 }
 
+/** @param {string} path @returns {import("./runtime-types.d.ts").RuntimeState | undefined} */
 function readStateFile(path) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
@@ -84,16 +89,19 @@ function readStateFile(path) {
   }
 }
 
+/** @param {string} path @param {import("./runtime-types.d.ts").RuntimeState} state */
 function writeStateFile(path, state) {
   const temp = `${path}.${process.pid}.tmp`;
   writeFileSync(temp, JSON.stringify(state), { mode: 0o600 });
   renameSync(temp, path);
 }
 
+/** @param {string} path @param {import("./runtime-types.d.ts").RuntimeState} state */
 export function saveState(path, state) {
   withLock(path, () => writeStateFile(path, state));
 }
 
+/** @template T @param {import("./runtime-types.d.ts").SessionInput} input @param {(state: import("./runtime-types.d.ts").RuntimeState) => T} update @param {NodeJS.ProcessEnv} [env] @returns {T} */
 export function transactState(input, update, env = process.env) {
   const path = statePathFor(input, env);
   return withLock(path, () => {
@@ -107,6 +115,7 @@ export function transactState(input, update, env = process.env) {
   });
 }
 
+/** @param {string} path @param {import("./runtime-types.d.ts").RuntimeState} snapshot @param {Partial<import("./runtime-types.d.ts").RuntimeState>} nextState @param {string[]} consumedIds */
 export function commitReviewState(path, snapshot, nextState, consumedIds) {
   return withLock(path, () => {
     const current = readStateFile(path);

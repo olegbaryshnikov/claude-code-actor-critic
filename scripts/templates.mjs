@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
+/** @type {Record<import("./runtime-types.d.ts").PromptKey, string[]>} */
 export const PROMPT_PLACEHOLDERS = {
   actorInitial: ["task", "languageInstruction"],
   criticInitialReview: [
@@ -45,9 +46,11 @@ export const PROMPT_PLACEHOLDERS = {
   reviewCheckpointQuestion: [],
 };
 const VALID_PLACEHOLDER_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
 function isPlainRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+/** @param {unknown} value @returns {value is { file: string }} */
 export function isPromptTemplateFileSource(value) {
   if (!isPlainRecord(value)) {
     return false;
@@ -60,8 +63,10 @@ export function isPromptTemplateFileSource(value) {
  * `allowedPlaceholders`. Rejects expressions, filters, whitespace inside `{{...}}`,
  * unclosed `{{`, unmatched `}}`, and unknown placeholder names.
  */
+/** @param {string} template @param {string[]} allowedPlaceholders @param {string} fieldName @returns {import("./runtime-types.d.ts").TemplateToken[]} */
 export function validateAndParseTemplate(template, allowedPlaceholders, fieldName) {
   const allowedSet = new Set(allowedPlaceholders);
+  /** @type {import("./runtime-types.d.ts").TemplateToken[]} */
   const tokens = [];
   let cursor = 0;
   while (cursor < template.length) {
@@ -96,6 +101,7 @@ export function validateAndParseTemplate(template, allowedPlaceholders, fieldNam
   }
   return tokens;
 }
+/** @param {import("./runtime-types.d.ts").PromptKey} key @param {string} template */
 export function validatePromptTemplate(key, template) {
   if (typeof template !== "string" || template.trim().length === 0) {
     throw new Error(`Invalid "prompts.${key}": expected non-empty template string`);
@@ -107,6 +113,7 @@ export function validatePromptTemplate(key, template) {
  * Resolve an inline string or `{ file: "<utf8-path>" }` prompt template source,
  * validating non-emptiness and allowed placeholders.
  */
+/** @param {import("./runtime-types.d.ts").PromptKey} key @param {unknown} raw @param {{allowFiles?: boolean; baseDir?: string} | undefined} [options] */
 export function resolvePromptTemplateSource(key, raw, options) {
   const fieldName = `prompts.${key}`;
   if (typeof raw === "string") {
@@ -158,6 +165,7 @@ export function resolvePromptTemplateSource(key, raw, options) {
   }
   throw new Error(`Invalid "${fieldName}": expected non-empty string or { "file": "<utf8-path>" }`);
 }
+/** @param {Array<{kind: string; text: string; name?: string}>} nodes */
 function mergeAdjacentLiterals(nodes) {
   let i = 0;
   while (i + 1 < nodes.length) {
@@ -171,6 +179,7 @@ function mergeAdjacentLiterals(nodes) {
     }
   }
 }
+/** @param {Array<{kind: string; text: string; name?: string}>} nodes @param {number} index */
 function removeEmptyOptionalAt(nodes, index) {
   const hasContentBefore = nodes
     .slice(0, index)
@@ -231,6 +240,7 @@ function removeEmptyOptionalAt(nodes, index) {
  * - Optional structural placeholders listed in `optionalPlaceholders` cleanly collapse
  *   surrounding template-literal separators when their value is `""`.
  */
+/** @param {string} template @param {string[]} allowedPlaceholders @param {Record<string, string>} values @param {string} fieldName @param {Set<string> | undefined} [optionalPlaceholders] */
 export function renderPromptTemplate(
   template,
   allowedPlaceholders,
@@ -244,8 +254,9 @@ export function renderPromptTemplate(
       return { kind: "literal", text: token.text };
     }
     const val = values[token.name];
+    if (val === undefined) throw new Error(`Missing value for {{${token.name}}} in "${fieldName}"`);
     if (val === "" && optionalPlaceholders?.has(token.name) === true) {
-      return { kind: "emptyOptional" };
+      return { kind: "emptyOptional", text: "" };
     }
     return { kind: "value", text: val };
   });
@@ -254,5 +265,5 @@ export function renderPromptTemplate(
       removeEmptyOptionalAt(nodes, i);
     }
   }
-  return nodes.map((node) => (node.kind === "emptyOptional" ? "" : node.text)).join("");
+  return nodes.map((node) => (node.kind === "emptyOptional" ? "" : (node.text ?? ""))).join("");
 }

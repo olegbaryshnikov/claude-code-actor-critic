@@ -1,6 +1,7 @@
 import { PROMPT_PLACEHOLDERS, renderPromptTemplate, validatePromptTemplate } from "./templates.mjs";
 export const SUBMIT_FOLLOWUP_TOOL_NAME = "submit_followup";
 export const FINISH_TASK_TOOL_NAME = "finish_task";
+/** @type {import("./runtime-types.d.ts").SupportedLocale[]} */
 export const SUPPORTED_LOCALES = [
   "en",
   "ru",
@@ -79,6 +80,7 @@ const OPTIONAL_INSTRUCTION_SET = new Set([
   "clarityInstruction",
   "completionInstruction",
 ]);
+/** @param {string} template @param {string} handoffInstruction @param {string} clarityInstruction @param {string} completionInstruction */
 function renderInitialClause(
   template,
   handoffInstruction,
@@ -93,6 +95,7 @@ function renderInitialClause(
     OPTIONAL_INSTRUCTION_SET,
   );
 }
+/** @type {Record<import("./runtime-types.d.ts").SupportedLocale, import("./runtime-types.d.ts").LocaleMessages>} */
 export const LOCALE_DICTIONARIES = {
   en: {
     languageLabel: "English",
@@ -452,6 +455,7 @@ export const LOCALE_DICTIONARIES = {
   },
 };
 const BCP47_TAG_PATTERN = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+/** @type {Record<string, import("./runtime-types.d.ts").SupportedLocale>} */
 const PRIMARY_SUBTAG_TO_LOCALE = {
   en: "en",
   ru: "ru",
@@ -471,6 +475,7 @@ const PRIMARY_SUBTAG_TO_LOCALE = {
  * - Falls back regional/script variants (e.g. "en-US", "pt_BR", "zh-Hans", "zh") by primary subtag.
  * - Throws an explicit validation Error for non-strings, malformed tags, or unsupported languages.
  */
+/** @param {unknown} raw @param {string} [fieldName] @returns {import("./runtime-types.d.ts").SupportedLocale} */
 export function resolveLocale(raw, fieldName = "locale") {
   if (typeof raw !== "string") {
     throw new Error(`Invalid "${fieldName}": expected locale string`);
@@ -496,12 +501,15 @@ export function resolveLocale(raw, fieldName = "locale") {
     `Invalid "${fieldName}" ("${raw}"): unsupported language (supported: ${SUPPORTED_LOCALES.join(", ")})`,
   );
 }
+/** @param {unknown} value @returns {value is import("./runtime-types.d.ts").SupportedLocale} */
 export function isSupportedLocale(value) {
-  return typeof value === "string" && SUPPORTED_LOCALES.includes(value);
+  return typeof value === "string" && SUPPORTED_LOCALES.some((locale) => locale === value);
 }
+/** @param {import("./runtime-types.d.ts").SupportedLocale | undefined} locale */
 export function getLocaleMessages(locale) {
   return LOCALE_DICTIONARIES[locale ?? "en"];
 }
+/** @param {import("./runtime-types.d.ts").SupportedLocale | undefined} actorLanguage @param {string | undefined} customTemplate */
 export function buildActorLanguageInstruction(actorLanguage, customTemplate) {
   if (customTemplate !== undefined) {
     const label = actorLanguage !== undefined ? getLocaleMessages(actorLanguage).languageLabel : "";
@@ -517,6 +525,7 @@ export function buildActorLanguageInstruction(actorLanguage, customTemplate) {
   }
   return getLocaleMessages(actorLanguage).respondInLanguage;
 }
+/** @param {import("./runtime-types.d.ts").SupportedLocale | undefined} criticLanguage @param {import("./runtime-types.d.ts").SupportedLocale | undefined} actorLanguage @param {Record<string, string> | undefined} templates */
 export function buildCriticLanguageInstruction(criticLanguage, actorLanguage, templates) {
   if (criticLanguage === undefined && actorLanguage === undefined) {
     return undefined;
@@ -562,18 +571,24 @@ export function buildCriticLanguageInstruction(criticLanguage, actorLanguage, te
   );
 }
 const explicitOverridesRegistry = new WeakMap();
+/** @param {object} prompts @returns {Record<string, string>} */
 export function getExplicitPromptOverrides(prompts) {
   return explicitOverridesRegistry.get(prompts) ?? {};
 }
+/** @param {Record<string, unknown> | undefined} overrides @returns {Record<string, string>} */
 function validateOverridesRecord(overrides) {
   if (overrides === undefined) {
     return {};
   }
+  /** @type {Partial<Record<import("./runtime-types.d.ts").PromptKey, string>>} */
   const validated = {};
   for (const key of Object.keys(PROMPT_PLACEHOLDERS)) {
-    const val = overrides[key];
+    if (!Object.hasOwn(PROMPT_PLACEHOLDERS, key)) continue;
+    const promptKey = /** @type {import("./runtime-types.d.ts").PromptKey} */ (key);
+    const val = overrides[promptKey];
     if (val !== undefined) {
-      validated[key] = validatePromptTemplate(key, val);
+      if (typeof val !== "string") throw new Error(`Invalid prompts.${promptKey}: expected string`);
+      validated[promptKey] = validatePromptTemplate(promptKey, val);
     }
   }
   return validated;
@@ -584,6 +599,7 @@ function validateOverridesRecord(overrides) {
  * - Actor-addressed templates (`actorInitial`, `critique`, `actorLanguageInstruction`) use `actorLanguage` (defaulting to `"en"`).
  * - Explicit overrides take precedence over localized defaults.
  */
+/** @param {import("./runtime-types.d.ts").SupportedLocale | undefined} actorLanguage @param {import("./runtime-types.d.ts").SupportedLocale | undefined} criticLanguage @param {Record<string, unknown> | undefined} overrides */
 export function resolveLocalizedPrompts(actorLanguage, criticLanguage, overrides) {
   const validated = validateOverridesRecord(overrides);
   const criticLocale = criticLanguage ?? "en";

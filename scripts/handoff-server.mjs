@@ -29,6 +29,7 @@ const tools = [
   },
 ];
 
+/** @param {unknown} id @param {unknown} result */
 function send(id, result) {
   process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id, result })}\n`);
 }

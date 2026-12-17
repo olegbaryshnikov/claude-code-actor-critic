@@ -20,6 +20,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 const framing = new Set(["user", "critique"]);
 const targets = new Set(["critic", "actor"]);
 const thinking = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
+/** @param {Partial<import("./runtime-types.d.ts").ActorCriticConfig> & { actorLanguage?: string | null; criticLanguage?: string | null; criticModel?: string | null; criticThinkingLevel?: string | null; prompts?: Record<string, unknown> | null }} raw */
 function parse(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw))
     throw new Error("config root must be an object");
@@ -28,15 +29,17 @@ function parse(raw) {
   if (!framing.has(c.followupFraming)) throw new Error("followupFraming must be user or critique");
   if (!targets.has(c.midTaskInputTarget))
     throw new Error("midTaskInputTarget must be critic or actor");
-  for (const k of ["formulateTaskWithCritic", "criticReviewCheckpoint"]) {
-    if (typeof c[k] !== "boolean") throw new Error(`${k} must be boolean`);
-    if (k === "formulateTaskWithCritic" && c[k])
-      throw new Error(`${k} is not supported in this build`);
-  }
+  if (typeof c.formulateTaskWithCritic !== "boolean")
+    throw new Error("formulateTaskWithCritic must be boolean");
+  if (c.formulateTaskWithCritic)
+    throw new Error("formulateTaskWithCritic is not supported in this build");
+  if (typeof c.criticReviewCheckpoint !== "boolean")
+    throw new Error("criticReviewCheckpoint must be boolean");
   if (!Number.isInteger(c.maxIterations) || c.maxIterations < 0)
     throw new Error("maxIterations must be a non-negative integer");
-  for (const k of ["actorLanguage", "criticLanguage"])
-    if (c[k] != null) c[k] = resolveLocale(c[k], k);
+  if (c.actorLanguage != null) c.actorLanguage = resolveLocale(c.actorLanguage, "actorLanguage");
+  if (c.criticLanguage != null)
+    c.criticLanguage = resolveLocale(c.criticLanguage, "criticLanguage");
   if (c.criticModel != null && (typeof c.criticModel !== "string" || !c.criticModel.trim()))
     throw new Error("criticModel must be a non-empty string");
   if (c.criticThinkingLevel != null && !thinking.has(c.criticThinkingLevel))
@@ -45,17 +48,18 @@ function parse(raw) {
     throw new Error("criticTools must be an array of strings");
   if (c.criticTools.some((x) => !["read", "bash", "grep", "find", "ls"].includes(x)))
     throw new Error("criticTools contains an unsupported tool name");
-  const prompts = c.prompts ?? {};
-  c.prompts = resolveLocalizedPrompts(c.actorLanguage, c.criticLanguage, prompts);
-  return c;
+  const prompts = resolveLocalizedPrompts(c.actorLanguage, c.criticLanguage, c.prompts ?? {});
+  return { ...c, prompts };
 }
+/** @param {NodeJS.ProcessEnv} [env] @param {Record<string, unknown>} [runtimeOverrides] @returns {import("./runtime-types.d.ts").ActorCriticConfig} */
 export function loadConfig(env = process.env, runtimeOverrides = {}) {
   const path = join(homedir(), ".claude", "actor-critic", "config.json");
   let raw = {};
   try {
     raw = JSON.parse(readFileSync(path, "utf8"));
   } catch (e) {
-    if (e.code !== "ENOENT") throw new Error(`Invalid ${path}: ${e.message}`);
+    if (!(e instanceof Error) || !("code" in e) || e.code !== "ENOENT")
+      throw new Error(`Invalid ${path}: ${e instanceof Error ? e.message : String(e)}`);
   }
   if (env.ACTOR_CRITIC_MAX_ITERATIONS !== undefined)
     raw.maxIterations = Number(env.ACTOR_CRITIC_MAX_ITERATIONS);

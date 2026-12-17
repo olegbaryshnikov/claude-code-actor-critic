@@ -1,17 +1,28 @@
 import { readFileSync } from "node:fs";
 
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** @param {unknown} entry */
 function assistantText(entry) {
-  if (entry.type !== "assistant" || entry.isSidechain || entry.turnPromptId === undefined)
+  if (!isRecord(entry)) return undefined;
+  const item = entry;
+  if (item.type !== "assistant" || item.isSidechain || item.turnPromptId === undefined)
     return undefined;
-  const blocks = entry.message?.content;
-  if (!Array.isArray(blocks)) return undefined;
-  const text = blocks
-    .filter((block) => block?.type === "text")
-    .map((block) => block.text)
-    .join("");
+  const message = item.message;
+  if (!isRecord(message) || !Array.isArray(message.content)) return undefined;
+  const parts = [];
+  for (const block of message.content) {
+    if (isRecord(block) && block.type === "text" && typeof block.text === "string")
+      parts.push(block.text);
+  }
+  const text = parts.join("");
   return text || undefined;
 }
 
+/** @param {{ last_assistant_message?: unknown; transcript_path?: string; prompt_id?: string }} input */
 export function currentIterationText(input) {
   const finalText =
     typeof input.last_assistant_message === "string" ? input.last_assistant_message : "";

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { loadConfig, SUPPORTED_LOCALES } from "./config.mjs";
+import { DEFAULT_CONFIG, loadConfig, SUPPORTED_LOCALES } from "./config.mjs";
 import { resolveLocale } from "./i18n.mjs";
 import { transactState } from "./state.mjs";
 
@@ -11,10 +11,15 @@ const prompt = String(input.prompt ?? "");
 const command = prompt.trim();
 
 const response = transactState(input, (state) => {
-  let config = {};
+  /** @type {Pick<import("./runtime-types.d.ts").ActorCriticConfig, "enabled" | "midTaskInputTarget">} */
+  let config = {
+    enabled: DEFAULT_CONFIG.enabled,
+    midTaskInputTarget: DEFAULT_CONFIG.midTaskInputTarget,
+  };
   try {
     config = loadConfig(process.env, state.runtimeOverrides ?? {});
   } catch {}
+  /** @param {string} reason */
   const reply = (reason) => ({ decision: "block", reason });
   if (
     process.env.ACTOR_CRITIC_COMMAND_MODE === "1" &&
