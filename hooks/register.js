@@ -22,7 +22,7 @@ export function register(on) {
   });
 
   on("command.run", { command: "actor-critic" }, async ($, event) => {
-    if (/^(?:off|reset)(?:\\s|$)/.test((event.args ?? "").trim())) pendingCheckpoint?.cancel();
+    if (/^(?:off|reset)(?:\s|$)/.test((event.args ?? "").trim())) pendingCheckpoint?.cancel();
     return runCommand($, `/actor-critic ${event.args ?? "status"}`);
   });
   on("command.run", { command: "critic" }, async ($, event) => {
