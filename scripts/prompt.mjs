@@ -29,6 +29,8 @@ const response = transactState(input, (state) => {
         state.iteration = 0;
         state.clarifications = [];
         state.actorLanguagePending = false;
+        state.taskId = null;
+        state.initialTask = undefined;
       }
       return reply(
         `Actor-Critic ${action === "on" ? "enabled" : "disabled"} for this Claude session.`,
@@ -42,6 +44,7 @@ const response = transactState(input, (state) => {
       state.clarifications = [];
       state.criticInitialized = false;
       state.initialTask = undefined;
+      state.taskId = null;
       state.taskReviewed = false;
       state.actorLanguagePending = false;
       state.runtimeOverrides = {};
@@ -108,6 +111,7 @@ const response = transactState(input, (state) => {
     state.generation += 1;
     state.phase = "active";
     state.initialTask = prompt;
+    state.taskId = randomUUID();
     state.taskReviewed = false;
     state.actorLanguagePending = true;
     state.iteration = 0;

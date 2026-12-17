@@ -119,7 +119,8 @@ test("Stop hook hands off verbatim follow-up and resumes Critic session to finis
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-    assert.match(allPrompts[2], /NEW_TASK_ONLY/);
+    assert.match(allPrompts[2], /CURRENT_TASK:\nNEW_TASK_ONLY/);
+    assert.doesNotMatch(allPrompts[2], /You are in the same working dir\./);
     const allArgs = readFileSync(argsFile, "utf8").trim().split("\n").map(JSON.parse);
     assert.equal(allArgs.length, 3);
     assert.ok(allArgs[2].includes("--resume") && allArgs[2].includes("critic-session"));

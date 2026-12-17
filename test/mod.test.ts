@@ -30,14 +30,19 @@ test("checkpoint queues an optional free-text clarification and continues review
   on("process.run", (_$, event) => {
     processCalls += 1;
     if (event.argv[1].endsWith("checkpoint.mjs")) {
-      return { value: { exitCode: 0, stdout: JSON.stringify({ enabled: true, question: "Optional addition?" }), stderr: "" } };
+      return { value: { exitCode: 0, stdout: JSON.stringify({ enabled: true, question: "Optional addition?", generation: 3, taskId: "task-A" }), stderr: "" } };
     }
-    queuedPrompt = JSON.parse(event.init.stdin).prompt;
-    return { value: { exitCode: 0, stdout: "{}", stderr: "" } };
+    expect(event.argv[1]).toContain("queue-checkpoint.mjs");
+    const input = JSON.parse(event.init.stdin);
+    queuedPrompt = input.text;
+    expect(input.generation).toBe(3);
+    expect(input.task_id).toBe("task-A");
+    return { value: { exitCode: 0, stdout: JSON.stringify({ accepted: true }), stderr: "" } };
   });
+  on("tool.check", () => ({ decision: "allow" }));
   on("tool.call", (_$, event) => {
     if (event.tool === "AskUserQuestion") {
-      return { result: { answers: { [event.questions[0].question]: "Please test multiline behavior." } } };
+      return { result: { answers: { [event.questions[0].question]: "Other:   first line\nsecond line  \n" } } };
     }
     return { result: "ok" };
   });
@@ -47,22 +52,24 @@ test("checkpoint queues an optional free-text clarification and continues review
   });
   await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
   await $.classic.Stop({ session_id: "session-2", cwd: "/work", last_assistant_message: "done" });
-  expect(reachedNext).toBe(true);
-  expect(queuedPrompt).toBe("/critic Please test multiline behavior.");
-  expect(processCalls).toBe(3);
+  if (!reachedNext) throw new Error(JSON.stringify({ queuedPrompt, processCalls }));
+  expect(queuedPrompt).toBe("  first line\nsecond line  \n");
+  expect(processCalls).toBe(2);
 });
 
-test("a checkpoint answer arriving after disable cannot enqueue stale input", async ($, on) => {
+test("a stale checkpoint token cannot enqueue after off/on and a new task", async ($, on) => {
   let reachedNext = false;
-  let checks = 0;
   on("session.start", () => ({ cwd: "/work" }));
   on("command.register", () => ({ value: undefined }));
   on("session.cwd", () => ({ value: "/work" }));
-  on("session.id", () => ({ value: "session-disabled" }));
+  on("session.id", () => ({ value: "session-reused" }));
   on("env.get", () => ({ value: undefined }));
-  on("process.run", () => {
-    checks += 1;
-    return { value: { exitCode: 0, stdout: JSON.stringify({ enabled: checks === 1, question: "Optional clarification?" }), stderr: "" } };
+  on("process.run", (_$, event) => {
+    if (event.argv[1].endsWith("checkpoint.mjs"))
+      return { value: { exitCode: 0, stdout: JSON.stringify({ enabled: true, question: "Optional clarification?", generation: 9, taskId: "task-A" }), stderr: "" } };
+    expect(event.argv[1]).toContain("queue-checkpoint.mjs");
+    expect(JSON.parse(event.init.stdin).text).toBe("STALE_INPUT");
+    return { value: { exitCode: 0, stdout: JSON.stringify({ accepted: false }), stderr: "" } };
   });
   on("tool.call", () => ({ result: { answers: { "Optional clarification?": "STALE_INPUT" } } }));
   on("classic.Stop", () => {
@@ -70,9 +77,37 @@ test("a checkpoint answer arriving after disable cannot enqueue stale input", as
     return {};
   });
   await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
-  await $.classic.Stop({ session_id: "session-disabled", cwd: "/work", last_assistant_message: "done" });
-  expect(reachedNext).toBe(true);
-  expect(checks).toBe(2);
+  const result = await $.classic.Stop({ session_id: "session-reused", cwd: "/work", last_assistant_message: "old task output" });
+  expect(reachedNext).toBe(false);
+  expect(result).toEqual({});
+});
+
+test("off cancels the pending Stop continuation without a late answer", async ($, on) => {
+  /** @type {() => void} */
+  let startAsk = () => {};
+  const askStarted = new Promise<void>((resolve) => (startAsk = resolve));
+  on("session.start", () => ({ cwd: "/work" }));
+  on("command.register", () => ({ value: undefined }));
+  on("session.cwd", () => ({ value: "/work" }));
+  on("session.id", () => ({ value: "session-pending" }));
+  on("env.get", () => ({ value: undefined }));
+  on("process.run", (_$, event) => {
+    if (event.argv[1].endsWith("checkpoint.mjs"))
+      return { value: { exitCode: 0, stdout: JSON.stringify({ enabled: true, question: "Optional clarification?", generation: 1, taskId: "task-A" }), stderr: "" } };
+    return { value: { exitCode: 0, stdout: JSON.stringify({ reason: "disabled" }), stderr: "" } };
+  });
+  on("tool.call", (_$, event) => {
+    if (event.tool === "AskUserQuestion") {
+      startAsk();
+      return new Promise(() => {});
+    }
+    return { result: "ok" };
+  });
+  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
+  const stopping = $.classic.Stop({ session_id: "session-pending", cwd: "/work", last_assistant_message: "old output" });
+  await askStarted;
+  await $.command.run({ command: "actor-critic", args: "off" });
+  expect(await stopping).toEqual({});
 });
 
 test("headless sessions skip the checkpoint and allow the normal review hook", async ($, on) => {

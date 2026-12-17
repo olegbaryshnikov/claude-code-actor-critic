@@ -229,7 +229,7 @@ export function buildCriticReviewPrompt(input) {
     );
     return { text, images };
   }
-  const text = renderPromptTemplate(
+  const reviewText = renderPromptTemplate(
     effectivePrompts.criticReview,
     PROMPT_PLACEHOLDERS.criticReview,
     {
@@ -239,7 +239,10 @@ export function buildCriticReviewPrompt(input) {
     "prompts.criticReview",
     CRITIC_REVIEW_OPTIONALS,
   );
-  return { text, images };
+  const hasTask =
+    input.includeTask && input.initialTask !== undefined && hasNonWhitespace(input.initialTask);
+  const taskContext = hasTask ? `CURRENT_TASK:\n${input.initialTask}\n\n` : "";
+  return { text: `${taskContext}${reviewText}`, images };
 }
 export function buildCriticFormulatePrompt(
   prompts,

@@ -37,6 +37,7 @@ export function freshState(sessionId) {
     actorLanguagePending: false,
     taskReviewed: false,
     initialTask: undefined,
+    taskId: null,
     clarifications: [],
   };
 }
