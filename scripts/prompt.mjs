@@ -106,6 +106,7 @@ if (state.phase === "idle") {
   state.generation += 1;
   state.phase = "active";
   state.initialTask = prompt;
+  state.taskReviewed = false;
   state.iteration = 0;
   state.criticInitialized = state.criticInitialized ?? false;
   saveState(path, state);

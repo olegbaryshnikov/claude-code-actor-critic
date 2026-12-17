@@ -164,13 +164,14 @@ if (state.phase === "finished") process.exit(0);
 
 try {
   const first = !state.criticInitialized;
+  const firstTaskReview = !state.taskReviewed;
   const queued = Array.isArray(state.clarifications) ? state.clarifications : [];
   const queuedIds = queued.map((item) => item.id);
   const payload = buildCriticReviewPrompt({
     prompts: config.prompts,
     squashedOutput: assistant,
     initialTask: state.initialTask,
-    includeCriticTask: first,
+    includeCriticTask: firstTaskReview,
     clarifications: queued.map((item) => ({ text: item.text })),
     criticLanguage: config.criticLanguage,
     actorLanguage: config.actorLanguage,
@@ -198,6 +199,7 @@ try {
         phase: "idle",
         iteration: 0,
         initialTask: undefined,
+        taskReviewed: false,
         lastOutcome: "max_iterations",
         lastError: undefined,
       },
@@ -210,6 +212,7 @@ try {
   }
   if (decision.kind === "followup") {
     state.phase = "reviewing";
+    state.taskReviewed = true;
     state.iteration += 1;
     state.lastOutcome = "followup";
     state.lastError = undefined;
@@ -233,6 +236,7 @@ try {
       phase: "idle",
       iteration: 0,
       initialTask: undefined,
+      taskReviewed: false,
       lastOutcome: "finished",
       lastError: undefined,
     },

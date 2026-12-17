@@ -106,6 +106,24 @@ test("Stop hook hands off verbatim follow-up and resumes Critic session to finis
       systemMessage: "Verified.",
     });
     assert.equal(readFileSync(countFile, "utf8"), "2");
+    const nextTask = spawnSync(process.execPath, [promptHook], {
+      input: JSON.stringify({ session_id: "actor-session", cwd: dir, prompt: "NEW_TASK_ONLY" }),
+      encoding: "utf8",
+      env,
+    });
+    assert.equal(nextTask.status, 0, nextTask.stderr);
+    const third = invoke("Actor output for a different task");
+    assert.equal(third.status, 0, third.stderr);
+    assert.deepEqual(JSON.parse(third.stdout), { systemMessage: "Verified." });
+    const allPrompts = readFileSync(promptFile, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.match(allPrompts[2], /NEW_TASK_ONLY/);
+    const allArgs = readFileSync(argsFile, "utf8").trim().split("\n").map(JSON.parse);
+    assert.equal(allArgs.length, 3);
+    assert.ok(allArgs[2].includes("--resume") && allArgs[2].includes("critic-session"));
+    assert.doesNotMatch(allPrompts[2], /ORIGINAL_TASK_MUST_REACH_CRITIC/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
