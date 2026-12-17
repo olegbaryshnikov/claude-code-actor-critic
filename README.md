@@ -8,7 +8,7 @@ An experimental Claude Code plugin that runs an independent Critic review after 
 claude --plugin-dir /absolute/path/to/claude-code-actor-critic
 ```
 
-Start a task normally. Useful in-session controls are `/actor-critic status|on|off|reset|framing <user|critique>|mid-task <critic|actor>|max <n>|model <id|default>|actor-lang <locale|default>|critic-lang <locale|default>|checkpoint <on|off>` and `/critic <clarification>`. The pre-review checkpoint is optional and off by default; headless sessions skip it. Initial Critic task formulation is not implemented and configuration enabling it is rejected. User prompts received during an active review cycle are queued privately for the Critic and blocked from the Actor.
+Start a task normally. Useful in-session controls are `/actor-critic status|on|off|reset|framing <user|critique>|mid-task <critic|actor>|max <n>|model <id|default>|actor-lang <locale|default>|critic-lang <locale|default>|checkpoint <on|off>` and `/critic <clarification>`. The pre-review checkpoint is optional and off by default; in an interactive session it accepts free-text clarification for the Critic, while blank or dismissed input proceeds with review. Headless sessions skip the prompt. Initial Critic task formulation is not implemented and configuration enabling it is rejected. User prompts received during an active review cycle are queued privately for the Critic and blocked from the Actor.
 
 ## Configuration
 
@@ -36,6 +36,10 @@ Create `~/.claude/actor-critic/config.json` (directory permissions are private t
 - The Critic receives only the current task, queued clarifications, and assistant text from the current prompt boundary. Its transcript and `review` note are not included in the Actor's follow-up; the latter is returned through the hook's user-facing `systemMessage`.
 - Critic CLI/config errors fail open with a diagnostic on stderr. Follow-up and completion use structured MCP tools rather than parsing a line of free text.
 
+## Checks
+
+`npm run check` runs Biome, strict Mods typechecking, and deterministic tests. `npm run test:real-cli` runs the installed Claude Code CLI and plugin against a local scripted Anthropic-compatible endpoint; it needs no provider credentials.
+
 ## Limitations
 
-Initial Critic formulation and the optional pre-review interactive checkpoint remain disabled and are rejected when enabled in configuration. Trust-aware project config precedence and image/attachment continuity are not implemented. Transcript reconstruction depends on the host's `turnPromptId` field and falls back to `last_assistant_message` when the transcript is unavailable. Run `npm run check` for local lint and deterministic tests; run `npm run validate` with Claude Code installed for host validation.
+Initial Critic formulation remains unsupported and is rejected when enabled in configuration. Trust-aware project config precedence and image/attachment continuity are not implemented. Transcript reconstruction depends on the host's `turnPromptId` field and falls back to `last_assistant_message` when the transcript is unavailable. Run `npm run check` for local lint and deterministic tests; run `npm run validate` with Claude Code installed for host validation.

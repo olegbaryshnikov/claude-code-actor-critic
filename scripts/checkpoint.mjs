@@ -7,5 +7,12 @@ const input = JSON.parse(readFileSync(0, "utf8"));
 const { state } = loadState(input);
 const config = loadConfig(process.env, state.runtimeOverrides ?? {});
 process.stdout.write(
-  `${JSON.stringify({ enabled: config.criticReviewCheckpoint, question: config.prompts.reviewCheckpointQuestion })}\n`,
+  `${JSON.stringify({
+    enabled:
+      config.enabled &&
+      state.enabled !== false &&
+      ["active", "reviewing"].includes(state.phase) &&
+      config.criticReviewCheckpoint,
+    question: config.prompts.reviewCheckpointQuestion,
+  })}\n`,
 );

@@ -32,17 +32,6 @@ function fail(message) {
   console.error(`[actor-critic] ${message}`);
   process.exit(0);
 }
-function persist(nextState, consumedIds) {
-  const result = commitReviewState(statePath, state, nextState, consumedIds);
-  if (result.committed) return true;
-  if (result.reason === "new_clarification") {
-    respond({
-      systemMessage:
-        "A clarification arrived during Critic review. The stale result was discarded; the clarification remains queued.",
-    });
-  }
-  process.exit(0);
-}
 async function runCritic(prompt, state) {
   const dir = mkdtempSync(join(tmpdir(), "actor-critic-"), { mode: 0o700 });
   const handoffPath = join(dir, "handoff.jsonl");
@@ -73,7 +62,9 @@ async function runCritic(prompt, state) {
     "--tools",
     selectedTools.join(","),
     "--allowedTools",
-    "mcp__actor-critic__submit_followup,mcp__actor-critic__finish_task",
+    [...selectedTools, "mcp__actor-critic__submit_followup", "mcp__actor-critic__finish_task"].join(
+      ",",
+    ),
   );
   if (["low", "medium", "high", "xhigh", "max"].includes(config.criticThinkingLevel))
     args.push("--effort", config.criticThinkingLevel);
@@ -163,86 +154,111 @@ if (!enabled || !assistant.trim()) process.exit(0);
 if (state.phase === "finished") process.exit(0);
 
 try {
-  const first = !state.criticInitialized;
-  const firstTaskReview = !state.taskReviewed;
-  const queued = Array.isArray(state.clarifications) ? state.clarifications : [];
-  const queuedIds = queued.map((item) => item.id);
-  const payload = buildCriticReviewPrompt({
-    prompts: config.prompts,
-    squashedOutput: assistant,
-    initialTask: state.initialTask,
-    includeCriticTask: firstTaskReview,
-    clarifications: queued.map((item) => ({ text: item.text })),
-    criticLanguage: config.criticLanguage,
-    actorLanguage: config.actorLanguage,
+  let snapshot = state;
+  let batch = Array.isArray(snapshot.clarifications) ? snapshot.clarifications : [];
+  let consumedIds = batch.map((item) => item.id);
+  let firstTaskReview = !snapshot.taskReviewed;
+  let priorReview = "";
+  let decision;
+
+  for (let drain = 0; drain < 8; drain += 1) {
+    const first = !snapshot.criticInitialized;
+    const output = priorReview
+      ? `${assistant}\n\nPrior Critic review context:\n${priorReview}`
+      : assistant;
+    const payload = buildCriticReviewPrompt({
+      prompts: config.prompts,
+      squashedOutput: output,
+      initialTask: firstTaskReview ? snapshot.initialTask : undefined,
+      includeCriticTask: firstTaskReview,
+      clarifications: batch.map(({ text }) => ({ text })),
+      criticLanguage: config.criticLanguage,
+      actorLanguage: config.actorLanguage,
+    });
+    const prompt = `ROLE=CRITIC${first ? "" : "\nCRITIC_PASS_2"}\n${payload.text}`;
+    const handoff = await runCritic(prompt, snapshot);
+    decision =
+      handoff.name === "submit_followup"
+        ? { kind: "followup", prompt: handoff.arguments.prompt, review: handoff.arguments.review }
+        : handoff.name === "finish_task"
+          ? { kind: "finish", summary: handoff.arguments.summary }
+          : undefined;
+    if (
+      !decision ||
+      (decision.kind === "followup" && typeof decision.prompt !== "string") ||
+      (decision.kind === "finish" &&
+        decision.summary !== undefined &&
+        typeof decision.summary !== "string")
+    )
+      throw new Error("Critic returned a missing or invalid structured handoff.");
+
+    const nextState =
+      decision.kind === "followup" && MAX_ITERATIONS > 0 && snapshot.iteration >= MAX_ITERATIONS
+        ? {
+            ...snapshot,
+            phase: "idle",
+            iteration: 0,
+            initialTask: undefined,
+            taskReviewed: false,
+            lastOutcome: "max_iterations",
+            lastError: undefined,
+          }
+        : decision.kind === "followup"
+          ? {
+              ...snapshot,
+              phase: "reviewing",
+              taskReviewed: true,
+              iteration: snapshot.iteration + 1,
+              lastOutcome: "followup",
+              lastError: undefined,
+            }
+          : {
+              ...snapshot,
+              phase: "idle",
+              iteration: 0,
+              initialTask: undefined,
+              taskReviewed: false,
+              lastOutcome: "finished",
+              lastError: undefined,
+            };
+    const committed = commitReviewState(statePath, snapshot, nextState, consumedIds);
+    if (committed.committed) {
+      if (nextState.lastOutcome === "max_iterations") {
+        respond({
+          systemMessage: `[actor-critic] Maximum follow-up iterations (${MAX_ITERATIONS}) reached; allowing the turn to stop.`,
+        });
+      } else if (decision.kind === "followup") {
+        const reason =
+          config.followupFraming === "critique"
+            ? formatCritiqueMessage(config.prompts, decision.prompt)
+            : decision.prompt;
+        respond({
+          decision: "block",
+          reason,
+          ...(decision.review === undefined ? {} : { systemMessage: decision.review }),
+        });
+      } else {
+        respond({ systemMessage: resolveCompletionMessage(config.prompts, decision.summary) });
+      }
+      process.exit(0);
+    }
+    if (committed.reason !== "new_clarification") process.exit(0);
+
+    priorReview =
+      decision.review ?? decision.summary ?? "The previous review returned a follow-up.";
+    const previousIds = new Set(consumedIds);
+    const latest = loadState(input).state;
+    if (latest.generation !== snapshot.generation || latest.enabled === false) process.exit(0);
+    batch = (latest.clarifications ?? []).filter((item) => !previousIds.has(item.id));
+    if (batch.length === 0) process.exit(0);
+    consumedIds = (latest.clarifications ?? []).map((item) => item.id);
+    snapshot = { ...latest, criticSessionId: snapshot.criticSessionId, criticInitialized: true };
+    firstTaskReview = false;
+  }
+  respond({
+    systemMessage:
+      "[actor-critic] Review was interrupted by repeated clarifications; they remain queued for the next review.",
   });
-  const prompt = `ROLE=CRITIC${first ? "" : "\nCRITIC_PASS_2"}\n${payload.text}`;
-  const handoff = await runCritic(prompt, state);
-  const decision =
-    handoff.name === "submit_followup"
-      ? { kind: "followup", prompt: handoff.arguments.prompt, review: handoff.arguments.review }
-      : handoff.name === "finish_task"
-        ? { kind: "finish", summary: handoff.arguments.summary }
-        : undefined;
-  if (
-    !decision ||
-    (decision.kind === "followup" && typeof decision.prompt !== "string") ||
-    (decision.kind === "finish" &&
-      decision.summary !== undefined &&
-      typeof decision.summary !== "string")
-  )
-    throw new Error("Critic returned a missing or invalid structured handoff.");
-  if (decision.kind === "followup" && MAX_ITERATIONS > 0 && state.iteration >= MAX_ITERATIONS) {
-    persist(
-      {
-        ...state,
-        phase: "idle",
-        iteration: 0,
-        initialTask: undefined,
-        taskReviewed: false,
-        lastOutcome: "max_iterations",
-        lastError: undefined,
-      },
-      queuedIds,
-    );
-    respond({
-      systemMessage: `[actor-critic] Maximum follow-up iterations (${MAX_ITERATIONS}) reached; allowing the turn to stop.`,
-    });
-    process.exit(0);
-  }
-  if (decision.kind === "followup") {
-    state.phase = "reviewing";
-    state.taskReviewed = true;
-    state.iteration += 1;
-    state.lastOutcome = "followup";
-    state.lastError = undefined;
-    persist(state, queuedIds);
-    // Only the actionable payload enters Actor context; critic review is shown to the user only.
-    const reason =
-      config.followupFraming === "critique"
-        ? formatCritiqueMessage(config.prompts, decision.prompt)
-        : decision.prompt;
-    respond({
-      decision: "block",
-      reason,
-      ...(decision.review === undefined ? {} : { systemMessage: decision.review }),
-    });
-    process.exit(0);
-  }
-  // Keep the child session id so the Critic remains continuous across tasks.
-  persist(
-    {
-      ...state,
-      phase: "idle",
-      iteration: 0,
-      initialTask: undefined,
-      taskReviewed: false,
-      lastOutcome: "finished",
-      lastError: undefined,
-    },
-    queuedIds,
-  );
-  respond({ systemMessage: resolveCompletionMessage(config.prompts, decision.summary) });
 } catch (error) {
   fail(error instanceof Error ? error.message : String(error));
 }

@@ -34,6 +34,8 @@ export function freshState(sessionId) {
     iteration: 0,
     criticSessionId: null,
     criticInitialized: false,
+    actorLanguagePending: false,
+    taskReviewed: false,
     initialTask: undefined,
     clarifications: [],
   };
@@ -89,6 +91,19 @@ function writeStateFile(path, state) {
 
 export function saveState(path, state) {
   withLock(path, () => writeStateFile(path, state));
+}
+
+export function transactState(input, update, env = process.env) {
+  const path = statePathFor(input, env);
+  return withLock(path, () => {
+    const sessionId = String(input.session_id ?? "unknown");
+    const current = readStateFile(path);
+    const state = current?.sessionId === sessionId ? current : freshState(sessionId);
+    state.generation ??= 0;
+    const result = update(state);
+    writeStateFile(path, state);
+    return result;
+  });
 }
 
 export function commitReviewState(path, snapshot, nextState, consumedIds) {

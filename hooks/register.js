@@ -1,5 +1,6 @@
 let interactiveSession = false;
 
+/** @type {import("claude-code").Register} */
 export function register(on) {
   on("session.start", async ($, event, next) => {
     interactiveSession = event.isInteractive === true;
@@ -49,17 +50,36 @@ export function register(on) {
     if (check.exitCode !== 0) return next(event);
     const config = JSON.parse(check.stdout);
     if (!config.enabled) return next(event);
+    let answer = "";
     try {
-      const answer = await $.ui.ask(config.question, ["Review now", "Skip review"]);
-      if (answer === "Skip review") {
-        $.ui.log("Critic review skipped at checkpoint.");
-        return {};
-      }
-    } catch {}
+      answer = await $.ui.ask(config.question);
+    } catch {
+      return next(event);
+    }
+    const current = await $.process.run(["node", `${$.plugin.root}/scripts/checkpoint.mjs`], {
+      cwd,
+      stdin: JSON.stringify({ session_id: sessionId, cwd }),
+      timeoutMs: 5000,
+    });
+    if (current.exitCode !== 0 || !JSON.parse(current.stdout).enabled) return next(event);
+    if (answer.trim()) {
+      const queued = await $.process.run(["node", `${$.plugin.root}/scripts/prompt.mjs`], {
+        cwd,
+        stdin: JSON.stringify({
+          session_id: sessionId,
+          cwd,
+          prompt: `/critic ${answer}`,
+        }),
+        env: { ACTOR_CRITIC_COMMAND_MODE: "1" },
+        timeoutMs: 5000,
+      });
+      if (queued.exitCode !== 0) $.ui.log("Critic clarification could not be queued.");
+    }
     return next(event);
   });
 }
 
+/** @param {import("claude-code").Api} $ @param {string} prompt */
 async function runCommand($, prompt) {
   const cwd = await $.session.cwd();
   const sessionId = await $.session.id();

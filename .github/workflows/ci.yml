@@ -14,9 +14,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run lint
-      - run: npm test
+      - run: npm run check
       - name: Install Claude Code CLI
         run: npm install --prefix "$RUNNER_TEMP/claude" @anthropic-ai/claude-code@latest
       - run: "$RUNNER_TEMP/claude/node_modules/.bin/claude plugin validate ."
       - run: "$RUNNER_TEMP/claude/node_modules/.bin/claude plugin test ."
+      - run: npm run test:real-cli
+        env:
+          CLAUDE_BIN: ${{ runner.temp }}/claude/node_modules/.bin/claude
