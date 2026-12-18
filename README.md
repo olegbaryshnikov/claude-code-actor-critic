@@ -24,13 +24,21 @@ The same session was resumed once after a harness request cap; this was not unin
 
 Requires Node.js 22+ and Claude Code with plugin/Mods support (tested on 2.1.351).
 
+Install directly from GitHub:
+
 ```sh
-git clone https://github.com/olegbaryshnikov/claude-code-actor-critic.git ~/claude-code-actor-critic
+claude plugin install actor-critic --marketplace olegbaryshnikov/claude-code-actor-critic
+```
+
+Then start or restart Claude Code in your project:
+
+```sh
 cd /path/to/your/project
-claude --plugin-dir "$HOME/claude-code-actor-critic"
+claude
 ```
 
 Approve the file and shell tools needed for the task, including `Edit` for repairs.
+To update later: `claude plugin update actor-critic@claude-code-actor-critic`.
 
 Start a task normally. Useful in-session controls are `/actor-critic status|on|off|reset|framing <user|critique>|mid-task <critic|actor>|max <n>|model <id|default>|actor-lang <locale|default>|critic-lang <locale|default>|checkpoint <on|off>` and `/critic <clarification>`. The pre-review checkpoint is optional and off by default; in an interactive session it accepts free-text clarification for the Critic, while blank or dismissed input proceeds with review. Headless sessions skip the prompt. Initial Critic task formulation is not implemented and configuration enabling it is rejected. User prompts received during an active review cycle are queued privately for the Critic and blocked from the Actor.
 
@@ -72,6 +80,14 @@ claude plugin validate .
 claude plugin test .
 npm run test:real-cli
 ```
+
+For local development, clone this repository and load the checkout instead:
+
+```sh
+claude --plugin-dir /absolute/path/to/claude-code-actor-critic
+```
+
+Do not load an installed copy and a development checkout in the same session.
 
 `npm run check` runs Biome lint/format checks, strict typechecking, and deterministic Node tests. The Claude Code commands require the CLI; `npm run test:real-cli` uses a local scripted Anthropic-compatible endpoint and needs no provider credentials.
 
