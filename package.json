@@ -23,7 +23,6 @@
     "hooks/",
     "scripts/",
     "README.md",
-    "LICENSE",
     "LICENSE"
   ],
   "devDependencies": {

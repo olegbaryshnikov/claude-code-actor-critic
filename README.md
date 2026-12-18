@@ -11,11 +11,11 @@ shared workspace — no copy-pasting feedback.
 
 ![Live Claude Code Actor–Critic demo: build a duration parser and CLI, apply the Critic's simplification, and verify 21 passing tests](docs/demos/actor-critic-live.gif)
 
-**Parser + CLI → 21 tests → Critic-requested refactor → verified finish.**
+**Parser + CLI → Critic simplification → Actor applies/rechecks → 21/21 tests pass → accepted `finish_task`.**
 Real `claude-haiku-5-5` via Arena; English Actor, Russian Critic.
 
 *Real CLI, tools, and model calls. Waits shortened; labels are editorial overlays.
-The same session was resumed once after a harness request cap.*
+The same session was resumed once after a harness request cap; this was not uninterrupted unattended execution.*
 
 [Try it](#installation) · [Configuration](#configuration) ·
 [Checks](#checks) · [Limitations](#limitations)
@@ -58,12 +58,23 @@ Create `~/.claude/actor-critic/config.json` (directory permissions are private t
 - Critic state is keyed by project directory and Actor session id, stored atomically with owner-only file permissions in `~/.claude/actor-critic/sessions` (override with `ACTOR_CRITIC_STATE_DIR`).
 - The Critic subprocess uses Claude Code's `--bare` and `--strict-mcp-config` modes so user/project plugin hooks and ambient MCP servers are not loaded. Organization-managed plugins remain subject to the host's managed policy. Permission prompts and the host's normal approval rules are not bypassed.
 - The Critic receives only the current task, queued clarifications, and assistant text from the current prompt boundary. Its transcript and `review` note are not included in the Actor's follow-up; the latter is returned through the hook's user-facing `systemMessage`.
-- Critic CLI/config errors fail open with a diagnostic on stderr. Follow-up and completion use structured MCP tools rather than parsing a line of free text.
+- Each Critic review accepts at most one valid terminal decision. Invalid arguments do not consume the decision slot; after accepting a decision, the server rejects later decision calls with an MCP tool error and preserves the accepted handoff. Stop also rejects a corrupt multi-decision file defensively.
+- Critic CLI/config errors and invalid or missing handoffs fail open with a stderr diagnostic; they do not mark the task finished. Only an accepted structured `finish_task` decision records completion. Plain-text model output is not treated as completion.
 
 ## Checks
 
-`npm run check` runs Biome, strict Mods typechecking, and deterministic tests. `npm run test:real-cli` runs the installed Claude Code CLI and plugin against a local scripted Anthropic-compatible endpoint; it needs no provider credentials.
+With Node.js 22+, install dependencies and run the complete local pipeline:
+
+```sh
+npm ci
+npm run check
+claude plugin validate .
+claude plugin test .
+npm run test:real-cli
+```
+
+`npm run check` runs Biome lint/format checks, strict typechecking, and deterministic Node tests. The Claude Code commands require the CLI; `npm run test:real-cli` uses a local scripted Anthropic-compatible endpoint and needs no provider credentials.
 
 ## Limitations
 
-Initial Critic formulation remains unsupported and is rejected when enabled in configuration. Trust-aware project config precedence and image/attachment continuity are not implemented. Transcript reconstruction depends on the host's `turnPromptId` field and falls back to `last_assistant_message` when the transcript is unavailable. Run `npm run check` for local lint and deterministic tests; run `npm run validate` with Claude Code installed for host validation.
+Initial Critic formulation remains unsupported and is rejected when enabled in configuration. Trust-aware project config precedence and image/attachment continuity are not implemented. Transcript reconstruction depends on the host's `turnPromptId` field and falls back to `last_assistant_message` when the transcript is unavailable.

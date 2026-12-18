@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = process.cwd();
-const claude = process.env.CLAUDE_BIN ?? "/home/user/.claude-cli-bin/node_modules/.bin/claude";
+const claude = process.env.CLAUDE_BIN ?? "claude";
 const workspace = mkdtempSync(join(tmpdir(), "actor-critic-real-cli-"));
 const project = join(workspace, "target-project");
 const home = join(workspace, "home");
