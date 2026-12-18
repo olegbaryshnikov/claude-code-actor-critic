@@ -15,17 +15,17 @@ export const SUPPORTED_LOCALES = [
   "ar",
   "hi",
 ];
-const HANDOFF_EN = `Use ${SUBMIT_FOLLOWUP_TOOL_NAME} for the other agent's next instruction; put optional review notes in review.`;
-const HANDOFF_RU = `Используй ${SUBMIT_FOLLOWUP_TOOL_NAME} для следующей инструкции другому агенту; необязательные заметки ревью передавай в review.`;
-const HANDOFF_ZH_CN = `使用 ${SUBMIT_FOLLOWUP_TOOL_NAME} 发送给另一个代理的下一条指令；可选的评审说明放在 review 中。`;
-const HANDOFF_ES = `Usa ${SUBMIT_FOLLOWUP_TOOL_NAME} para la siguiente instrucción del otro agente; pon las notas de revisión opcionales en review.`;
-const HANDOFF_PT = `Use ${SUBMIT_FOLLOWUP_TOOL_NAME} para a próxima instrução do outro agente; coloque notas opcionais de revisão em review.`;
-const HANDOFF_FR = `Utilise ${SUBMIT_FOLLOWUP_TOOL_NAME} pour la prochaine instruction destinée à l'autre agent ; place les notes de revue facultatives dans review.`;
-const HANDOFF_DE = `Verwende ${SUBMIT_FOLLOWUP_TOOL_NAME} für die nächste Anweisung an den anderen Agenten; schreibe optionale Review-Notizen in review.`;
-const HANDOFF_JA = `別のエージェントへの次の指示には ${SUBMIT_FOLLOWUP_TOOL_NAME} を使用し、任意のレビューメモは review に入れてください。`;
-const HANDOFF_KO = `다른 에이전트에게 줄 다음 지시에는 ${SUBMIT_FOLLOWUP_TOOL_NAME}을 사용하고, 선택적인 리뷰 메모는 review에 넣으세요.`;
-const HANDOFF_AR = `استخدم ${SUBMIT_FOLLOWUP_TOOL_NAME} للتعليمة التالية الموجهة للوكيل الآخر، وضع ملاحظات المراجعة الاختيارية في review.`;
-const HANDOFF_HI = `दूसरे एजेंट के अगले निर्देश के लिए ${SUBMIT_FOLLOWUP_TOOL_NAME} का उपयोग करें; वैकल्पिक समीक्षा टिप्पणियाँ review में रखें।`;
+const HANDOFF_EN = `Call exactly one decision tool: use ${SUBMIT_FOLLOWUP_TOOL_NAME} for the other agent's next instruction, with optional review notes in review, or ${FINISH_TASK_TOOL_NAME} to finish. After a decision is accepted, end the review and call no other decision tool.`;
+const HANDOFF_RU = `Вызови ровно один инструмент решения: ${SUBMIT_FOLLOWUP_TOOL_NAME} для следующей инструкции другому агенту (необязательные заметки — в review) или ${FINISH_TASK_TOOL_NAME} для завершения. После принятого решения закончи ревью и не вызывай другие инструменты решения.`;
+const HANDOFF_ZH_CN = `恰好调用一个决策工具：使用 ${SUBMIT_FOLLOWUP_TOOL_NAME} 提交给另一代理的下一条指令（可选评审备注放入 review），或使用 ${FINISH_TASK_TOOL_NAME} 完成任务。决策被接受后立即结束评审，不要再调用其他决策工具。`;
+const HANDOFF_ES = `Llama exactamente a una herramienta de decisión: usa ${SUBMIT_FOLLOWUP_TOOL_NAME} para la siguiente instrucción del otro agente (notas opcionales en review) o ${FINISH_TASK_TOOL_NAME} para terminar. Tras aceptar una decisión, finaliza la revisión y no llames a otra herramienta de decisión.`;
+const HANDOFF_PT = `Chame exatamente uma ferramenta de decisão: use ${SUBMIT_FOLLOWUP_TOOL_NAME} para a próxima instrução do outro agente (notas opcionais em review) ou ${FINISH_TASK_TOOL_NAME} para concluir. Após uma decisão ser aceita, encerre a revisão e não chame outra ferramenta de decisão.`;
+const HANDOFF_FR = `Appelle exactement un outil de décision : utilise ${SUBMIT_FOLLOWUP_TOOL_NAME} pour la prochaine instruction destinée à l'autre agent (notes facultatives dans review), ou ${FINISH_TASK_TOOL_NAME} pour terminer. Après acceptation d'une décision, termine la revue et n'appelle aucun autre outil de décision.`;
+const HANDOFF_DE = `Rufe genau ein Entscheidungswerkzeug auf: Verwende ${SUBMIT_FOLLOWUP_TOOL_NAME} für die nächste Anweisung an den anderen Agenten (optionale Hinweise in review) oder ${FINISH_TASK_TOOL_NAME} zum Abschließen. Beende die Prüfung nach Annahme einer Entscheidung und rufe kein weiteres Entscheidungswerkzeug auf.`;
+const HANDOFF_JA = `判断ツールは必ず1つだけ呼び出してください。別のエージェントへの次の指示には ${SUBMIT_FOLLOWUP_TOOL_NAME}（任意のレビュー注記は review）、完了には ${FINISH_TASK_TOOL_NAME} を使います。判断が受理されたらレビューを終了し、他の判断ツールを呼び出さないでください。`;
+const HANDOFF_KO = `결정 도구는 정확히 하나만 호출하세요. 다른 에이전트의 다음 지시에는 ${SUBMIT_FOLLOWUP_TOOL_NAME}(선택적 검토 메모는 review), 완료에는 ${FINISH_TASK_TOOL_NAME}을 사용하세요. 결정이 수락되면 검토를 종료하고 다른 결정 도구를 호출하지 마세요.`;
+const HANDOFF_AR = `استدعِ أداة قرار واحدة فقط: استخدم ${SUBMIT_FOLLOWUP_TOOL_NAME} للتعليمة التالية للوكيل الآخر (وملاحظات المراجعة الاختيارية في review)، أو ${FINISH_TASK_TOOL_NAME} للإنهاء. بعد قبول القرار، أنهِ المراجعة ولا تستدعِ أداة قرار أخرى.`;
+const HANDOFF_HI = `केवल एक निर्णय टूल कॉल करें: दूसरे एजेंट के अगले निर्देश के लिए ${SUBMIT_FOLLOWUP_TOOL_NAME} (वैकल्पिक समीक्षा नोट review में), या पूरा करने के लिए ${FINISH_TASK_TOOL_NAME}। निर्णय स्वीकार होने के बाद समीक्षा समाप्त करें और कोई दूसरा निर्णय टूल न बुलाएँ।`;
 const CLARITY_EN = "Keep it clear, but simplify as possible.";
 const CLARITY_RU = "Пиши ясно, но максимально просто.";
 const CLARITY_ZH_CN = "保持表达清晰，但尽量简洁。";

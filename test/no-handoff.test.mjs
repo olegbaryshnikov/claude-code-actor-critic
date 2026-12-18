@@ -19,6 +19,8 @@ function runWithoutValidHandoff(mode) {
     missing: "",
     malformed: "fs.writeFileSync(process.env.ACTOR_CRITIC_HANDOFF_FILE, '{\\\"name\\\":\\n');",
     unreadable: "fs.mkdirSync(process.env.ACTOR_CRITIC_HANDOFF_FILE);",
+    multiple:
+      "fs.writeFileSync(process.env.ACTOR_CRITIC_HANDOFF_FILE, [JSON.stringify({name:'finish_task',arguments:{summary:'One'}}), JSON.stringify({name:'finish_task',arguments:{summary:'Two'}})].join(String.fromCharCode(10)) + String.fromCharCode(10));",
   }[mode];
   writeFileSync(
     fake,
@@ -78,6 +80,18 @@ test("malformed handoff JSON is not reported as zero calls", () => {
     assert.equal(result.stopped.stdout, "");
     assert.match(result.stopped.stderr, /SyntaxError|JSON|position|Unexpected/);
     assert.doesNotMatch(result.stopped.stderr, /Critic must call exactly one handoff tool; got 0/);
+  } finally {
+    rmSync(result.dir, { recursive: true, force: true });
+  }
+});
+
+test("Stop rejects a genuinely malformed multi-decision handoff", () => {
+  const result = runWithoutValidHandoff("multiple");
+  try {
+    assert.equal(result.stopped.status, 0);
+    assert.equal(result.stopped.stdout, "");
+    assert.match(result.stopped.stderr, /Critic must call exactly one handoff tool; got 2/);
+    assert.notEqual(result.state.lastOutcome, "finished");
   } finally {
     rmSync(result.dir, { recursive: true, force: true });
   }
