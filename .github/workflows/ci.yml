@@ -1,0 +1,24 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: Install Claude Code CLI
+        run: npm install --prefix "$RUNNER_TEMP/claude" @anthropic-ai/claude-code@latest
+      - run: "$RUNNER_TEMP/claude/node_modules/.bin/claude plugin validate ."
+      - run: "$RUNNER_TEMP/claude/node_modules/.bin/claude plugin test ."
+      - run: npm run test:real-cli
+        env:
+          CLAUDE_BIN: ${{ runner.temp }}/claude/node_modules/.bin/claude

@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowJs": true,
+    "checkJs": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": [
+      "node"
+    ]
+  },
+  "files": [
+    "types/claude-code.d.ts",
+    "hooks/register.js",
+    "test/mod.test.ts",
+    "scripts/actor-context.mjs",
+    "scripts/checkpoint.mjs",
+    "scripts/config.mjs",
+    "scripts/handoff-server.mjs",
+    "scripts/i18n.mjs",
+    "scripts/prompt.mjs",
+    "scripts/prompts.mjs",
+    "scripts/queue-checkpoint.mjs",
+    "scripts/state.mjs",
+    "scripts/stop.mjs",
+    "scripts/templates.mjs",
+    "scripts/transcript.mjs"
+  ]
+}
