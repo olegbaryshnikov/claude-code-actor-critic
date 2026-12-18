@@ -1,12 +1,36 @@
 # Claude Code Actor-Critic
 
-An experimental Claude Code plugin that runs an independent Critic review after each completed Actor turn. A follow-up blocks the stop and sends the Critic's actionable request back to the Actor; a verified finish produces a user-facing notice. The Critic uses its own persistent Claude Code session. Only its follow-up payload enters Actor context; its review notes remain private.
+**Code is a draft. Give it a Critic.**
 
-## Install / try locally
+An experimental Claude Code plugin for the **build → review → refine** loop.
+The Actor codes; an independent Critic inspects files, runs checks, and sends
+actionable follow-ups until it verifies completion. Separate persistent sessions,
+shared workspace — no copy-pasting feedback.
+
+## See it in action
+
+![Live Claude Code Actor–Critic demo: build a duration parser and CLI, apply the Critic's simplification, and verify 21 passing tests](docs/demos/actor-critic-live.gif)
+
+**Parser + CLI → 21 tests → Critic-requested refactor → verified finish.**
+Real `claude-haiku-5-5` via Arena; English Actor, Russian Critic.
+
+*Real CLI, tools, and model calls. Waits shortened; labels are editorial overlays.
+The same session was resumed once after a harness request cap.*
+
+[Try it](#installation) · [Configuration](#configuration) ·
+[Checks](#checks) · [Limitations](#limitations)
+
+## Installation
+
+Requires Node.js 22+ and Claude Code with plugin/Mods support (tested on 2.1.351).
 
 ```sh
-claude --plugin-dir /absolute/path/to/claude-code-actor-critic
+git clone https://github.com/olegbaryshnikov/claude-code-actor-critic.git ~/claude-code-actor-critic
+cd /path/to/your/project
+claude --plugin-dir "$HOME/claude-code-actor-critic"
 ```
+
+Approve the file and shell tools needed for the task, including `Edit` for repairs.
 
 Start a task normally. Useful in-session controls are `/actor-critic status|on|off|reset|framing <user|critique>|mid-task <critic|actor>|max <n>|model <id|default>|actor-lang <locale|default>|critic-lang <locale|default>|checkpoint <on|off>` and `/critic <clarification>`. The pre-review checkpoint is optional and off by default; in an interactive session it accepts free-text clarification for the Critic, while blank or dismissed input proceeds with review. Headless sessions skip the prompt. Initial Critic task formulation is not implemented and configuration enabling it is rejected. User prompts received during an active review cycle are queued privately for the Critic and blocked from the Actor.
 
