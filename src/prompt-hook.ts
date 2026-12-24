@@ -2,8 +2,7 @@
 import { loadSettings } from "./config.ts";
 import { isBlank } from "./core/decision.ts";
 import { resolvePrompts } from "./core/prompts.ts";
-import { createTask } from "./loop.ts";
-import { openState, readInput, type State } from "./state.ts";
+import { createTask, openState, readInput, type State } from "./state.ts";
 
 const OWN_COMMAND = /^\/(?:actor-critic(?::\S+)?|critic)(?:\s|$)/;
 

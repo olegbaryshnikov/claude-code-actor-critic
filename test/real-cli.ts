@@ -3,7 +3,7 @@
  * No model is called: `CLAUDE_BIN=/path/to/claude npm run test:real-cli`
  */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -77,7 +77,23 @@ function stream(response: ServerResponse, reply: Reply, model: string): void {
 	);
 }
 
+/** Most users: the plugin comes from a marketplace and they log in with a subscription. */
+function installPlugin(home: string, env: NodeJS.ProcessEnv): void {
+	const claudeAiOauth = {
+		accessToken: "scripted",
+		refreshToken: "scripted",
+		expiresAt: Date.now() + 86_400_000,
+		scopes: ["user:inference", "user:profile"],
+		subscriptionType: "pro",
+	};
+	writeFileSync(join(home, ".claude", ".credentials.json"), JSON.stringify({ claudeAiOauth }));
+	execFileSync(CLAUDE, ["plugin", "marketplace", "add", PLUGIN], { env, stdio: "ignore" });
+	const name = "actor-critic@claude-code-actor-critic";
+	execFileSync(CLAUDE, ["plugin", "install", name], { env, stdio: "ignore" });
+}
+
 async function run(
+	setup: "installed" | "directory",
 	config: Readonly<Record<string, unknown>>,
 	script: Readonly<Record<Role, readonly Reply[]>>,
 ): Promise<Run> {
@@ -105,6 +121,7 @@ async function run(
 		mkdirSync(project);
 		mkdirSync(join(home, ".claude", "actor-critic"), { recursive: true });
 		writeFileSync(join(project, "proof.txt"), "wrong\n");
+		writeFileSync(join(project, "CLAUDE.md"), "PROJECT RULE: keep it short.\n");
 		writeFileSync(
 			join(home, ".claude", "actor-critic", "config.json"),
 			JSON.stringify({ criticModel: CRITIC_MODEL, ...config }),
@@ -112,27 +129,27 @@ async function run(
 		server.listen(0, "127.0.0.1");
 		await once(server, "listening");
 		const { port } = server.address() as AddressInfo;
+		const { ANTHROPIC_API_KEY: _key, ...inherited } = process.env;
+		const env: NodeJS.ProcessEnv = {
+			...inherited,
+			HOME: home,
+			CLAUDE_BIN: CLAUDE,
+			CLAUDE_CONFIG_DIR: join(home, ".claude"),
+			ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`,
+			CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+			...(setup === "directory" ? { ANTHROPIC_API_KEY: "scripted" } : {}),
+		};
+		if (setup === "installed") {
+			installPlugin(home, env);
+		}
 		const child = spawn(
 			CLAUDE,
 			[
-				...["--plugin-dir", PLUGIN, "--model", ACTOR_MODEL, "--output-format", "json"],
-				...["--allowedTools", "Read,Edit", "--debug-file", join(home, "debug.log")],
-				...["-p", "Fix proof.txt."],
+				...(setup === "directory" ? ["--plugin-dir", PLUGIN] : []),
+				...["--model", ACTOR_MODEL, "--output-format", "json", "--allowedTools", "Read,Edit"],
+				...["--debug-file", join(home, "debug.log"), "-p", "Fix proof.txt."],
 			],
-			{
-				cwd: project,
-				env: {
-					...process.env,
-					HOME: home,
-					CLAUDE_BIN: CLAUDE,
-					CLAUDE_CONFIG_DIR: join(home, ".claude"),
-					ANTHROPIC_BASE_URL: `http://127.0.0.1:${port}`,
-					ANTHROPIC_API_KEY: "scripted",
-					CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-				},
-				stdio: ["ignore", "pipe", "inherit"],
-				timeout: TIME_LIMIT_MS,
-			},
+			{ cwd: project, env, stdio: ["ignore", "pipe", "inherit"], timeout: TIME_LIMIT_MS },
 		);
 		let stdout = "";
 		child.stdout.on("data", (chunk) => {
@@ -159,6 +176,7 @@ const editProof: Reply = {
 };
 
 const loop = await run(
+	"installed",
 	{ actorLanguage: "de", criticLanguage: "en", bilingual: true },
 	{
 		actor: [{ text: "First try." }, readProof, editProof, { text: "Second try." }],
@@ -182,12 +200,14 @@ assert.match(
 assert.match(loop.seen.actor[1] ?? "", /Write right into proof\.txt\./);
 assert.doesNotMatch(loop.seen.actor.join("\n"), /PRIVATE NOTE/);
 assert.match(loop.seen.critic[0] ?? "", /Fix proof\.txt\..*First try\..*only in Deutsch/s);
+assert.match(loop.seen.critic[0] ?? "", /PROJECT RULE/);
 assert.match(loop.seen.critic[3] ?? "", /Second try\./);
 assert.doesNotMatch(loop.seen.critic[3] ?? "", /First try\./);
 assert.match(loop.debug, /"systemMessage":"PRIVATE NOTE"/);
 assert.match(loop.debug, /"systemMessage":"Checked proof\.txt\."/);
 
 const planned = await run(
+	"directory",
 	{ criticFirst: true },
 	{
 		actor: [{ text: "Nothing changed." }],

@@ -17,6 +17,9 @@ import {
 	wholeNumber,
 } from "./core/settings.ts";
 
+const HOME = join(homedir(), ".claude", "actor-critic");
+export const STATE_DIR = process.env["ACTOR_CRITIC_STATE_DIR"] ?? join(HOME, "sessions");
+
 /** Critic tools and the Claude Code tools behind them. */
 export const CRITIC_TOOLS: Readonly<Record<string, string>> = {
 	read: "Read",
@@ -64,7 +67,7 @@ export interface LoadedSettings {
 
 /** Later sources win: config file, environment, session commands. */
 export function loadSettings(session: SessionLayer): LoadedSettings {
-	const path = join(homedir(), ".claude", "actor-critic", "config.json");
+	const path = join(HOME, "config.json");
 	const { ACTOR_CRITIC_MODEL: model, ACTOR_CRITIC_MAX_ROUNDS: maxRounds } = process.env;
 	const problems: string[] = [];
 	const attempt = <T>(source: string, read: () => T): T | undefined => {

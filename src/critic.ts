@@ -40,7 +40,9 @@ function claudeArguments({ prompt, session, settings }: CriticRequest): string[]
 	const tools = [...new Set(settings.criticTools.map((name) => CRITIC_TOOLS[name] ?? name))];
 	return [
 		"-p",
-		"--bare",
+		// A normal session with the user's login and the project's instructions, but without hooks
+		// (this plugin included) and MCP servers. `--bare` would ignore subscription logins.
+		...["--settings", JSON.stringify({ disableAllHooks: true })],
 		"--strict-mcp-config",
 		...["--mcp-config", JSON.stringify({ mcpServers })],
 		...["--output-format", "stream-json", "--verbose"],
@@ -105,7 +107,10 @@ class Turn {
 		}
 		if (block["type"] === "text") {
 			this.#text = String(block["text"]);
-			this.#feed.text(this.#text);
+			// After its decision the Critic only confirms that it is done.
+			if (this.#decisions.length === 0) {
+				this.#feed.text(this.#text);
+			}
 		} else if (block["type"] === "tool_use") {
 			const id = String(block["id"]);
 			const name = String(block["name"]);

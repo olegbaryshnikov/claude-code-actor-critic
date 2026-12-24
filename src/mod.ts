@@ -1,55 +1,12 @@
 /** Helper process for `hooks/register.ts`, which runs in a sandbox without Node.js. */
 import { rmSync } from "node:fs";
-import { loadSettings, SESSION_SETTINGS, type Settings } from "./config.ts";
+import { loadSettings, type Settings } from "./config.ts";
 import { isBlank, messageOf } from "./core/decision.ts";
 import { planPrompt, resolvePrompts } from "./core/prompts.ts";
-import { describeValues, readCommand } from "./core/settings.ts";
 import type { Store } from "./core/store.ts";
-import { consult, createTask } from "./loop.ts";
-import {
-	createState,
-	endTask,
-	feedPath,
-	type HookInput,
-	openState,
-	readInput,
-	type State,
-} from "./state.ts";
-
-function describe(state: State): string {
-	const { settings, problems } = loadSettings(state.changes);
-	return [
-		describeValues(settings),
-		`task: ${state.task === null ? "none" : `running, round ${state.task.round + 1}`}`,
-		`criticSession: ${state.criticSession || "not started"}`,
-		`lastOutcome: ${state.lastOutcome || "none"}`,
-		...(state.lastError === "" ? [] : [`lastError: ${state.lastError}`]),
-		...problems,
-	].join("\n");
-}
-
-/** `/actor-critic <text>` */
-function runCommand(store: Store<State>, text: string): string {
-	try {
-		const command = readCommand(SESSION_SETTINGS, text);
-		return store.update((state) => {
-			if (command.kind === "status") {
-				return describe(state);
-			}
-			if (command.kind === "reset") {
-				Object.assign(state, createState());
-				return "Actor-Critic was reset.";
-			}
-			state.changes = { ...state.changes, ...command.layer };
-			if (!loadSettings(state.changes).settings.enabled) {
-				endTask(state);
-			}
-			return command.reply;
-		});
-	} catch (error) {
-		return messageOf(error);
-	}
-}
+import { feedPath, openFeed } from "./live.ts";
+import { consult, runCommand } from "./loop.ts";
+import { createTask, endTask, type HookInput, openState, readInput, type State } from "./state.ts";
 
 /** `criticFirst`: returns the Critic's version of the request, or why there is nothing to do. */
 async function plan(
@@ -70,11 +27,12 @@ async function plan(
 		return {};
 	}
 	const prompt = planPrompt(resolvePrompts(settings), text, isFirst);
-	const decision = await consult({ store, task, settings, cwd, prompt });
+	const decision = await consult({ store, task, settings, cwd, prompt, feed: openFeed(store) });
 	if (decision?.kind === "followup") {
 		store.update((state) => {
 			if (state.task?.id === task.id) {
-				state.task.isPlanned = true;
+				// Planning was not a review round.
+				state.task = { ...task, isPlanned: true };
 			}
 		});
 		return { prompt: decision.prompt, review: decision.review };
@@ -89,7 +47,11 @@ async function run(input: HookInput): Promise<Readonly<Record<string, unknown>>>
 	const { settings, problems } = loadSettings(store.read().changes);
 	switch (input["action"]) {
 		case "command":
-			return { text: runCommand(store, text) };
+			try {
+				return { text: runCommand(store, text) };
+			} catch (error) {
+				return { text: messageOf(error) };
+			}
 		case "note":
 			// `task` guards against an answer to a question that belongs to an older task.
 			return store.update((state) => {
