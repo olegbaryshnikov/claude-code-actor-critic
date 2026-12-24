@@ -1,11 +1,11 @@
 {
-  "name": "actor-critic",
-  "version": "0.1.0",
-  "description": "Independent Critic reviews Actor work and routes actionable follow-ups through Claude Code hooks.",
-  "author": { "name": "Oleg Baryshnikov" },
-  "license": "MIT",
-  "repository": "https://github.com/olegbaryshnikov/claude-code-actor-critic",
-  "icon": "./.claude-plugin/icon.png",
-  "network": { "hosts": ["api.anthropic.com", "api.openai.com"] },
-  "keywords": ["actor-critic", "review", "workflow"]
+	"name": "actor-critic",
+	"version": "0.1.0",
+	"description": "Independent Critic reviews Actor work and routes actionable follow-ups through Claude Code hooks.",
+	"author": { "name": "Oleg Baryshnikov" },
+	"license": "MIT",
+	"repository": "https://github.com/olegbaryshnikov/claude-code-actor-critic",
+	"icon": "./.claude-plugin/icon.png",
+	"network": { "hosts": ["api.anthropic.com", "api.openai.com"] },
+	"keywords": ["actor-critic", "review", "workflow"]
 }

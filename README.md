@@ -14,8 +14,8 @@ shared workspace — no copy-pasting feedback.
 **Parser + CLI → Critic simplification → Actor applies/rechecks → 21/21 tests pass → accepted `finish_task`.**
 Real `claude-haiku-5-5` via Arena; English Actor, Russian Critic.
 
-*Real CLI, tools, and model calls. Waits shortened; labels are editorial overlays.
-The same session was resumed once after a harness request cap; this was not uninterrupted unattended execution.*
+_Real CLI, tools, and model calls. Waits shortened; labels are editorial overlays.
+The same session was resumed once after a harness request cap; this was not uninterrupted unattended execution._
 
 [Try it](#installation) · [Configuration](#configuration) ·
 [Checks](#checks) · [Limitations](#limitations)
@@ -48,16 +48,16 @@ Create `~/.claude/actor-critic/config.json` (directory permissions are private t
 
 ```json
 {
-  "enabled": true,
-  "followupFormat": "user",
-  "askBeforeCriticReview": false,
-  "maxCriticRounds": 10,
-  "displayMode": "both",
-  "languageRules": false,
-  "actorLanguage": "en",
-  "criticLanguage": "en",
-  "criticThinkingLevel": "high",
-  "criticTools": ["read", "bash", "grep", "find", "ls"]
+	"enabled": true,
+	"followupFormat": "user",
+	"askBeforeCriticReview": false,
+	"maxCriticRounds": 10,
+	"displayMode": "both",
+	"languageRules": false,
+	"actorLanguage": "en",
+	"criticLanguage": "en",
+	"criticThinkingLevel": "high",
+	"criticTools": ["read", "bash", "grep", "find", "ls"]
 }
 ```
 

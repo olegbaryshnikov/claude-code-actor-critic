@@ -1,137 +1,166 @@
-import { expect, test } from "claude-code/testing";
+import { expect, mock, test } from "claude-code/testing";
 
-test("registered command routes private controls through the existing state handler", async ($, on) => {
-  on("session.start", () => ({ cwd: "/work" }));
-  on("command.register", () => ({ value: undefined }));
-  on("session.cwd", () => ({ value: "/work" }));
-  on("session.id", () => ({ value: "session-1" }));
-  on("process.run", (_$, event) => {
-    expect(event.argv[0]).toBe("node");
-    expect(event.argv[1]).toContain("/scripts/prompt.mjs");
-    expect(event.init.stdin).toContain('"prompt":"/actor-critic status"');
-    expect(event.init.env.ACTOR_CRITIC_COMMAND_MODE).toBe("1");
-    return { value: { exitCode: 0, stdout: JSON.stringify({ decision: "block", reason: "enabled" }), stderr: "" } };
-  });
-  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
-  const result = await $.command.run({ command: "actor-critic", args: "status" });
-  expect(result.text).toBe("enabled");
-  expect(result.isTextDisplayOnly).toBe(true);
+const START = { surface: "terminal", isInteractive: true, cwd: "/work" };
+const VISIBLE = { isActorHidden: false, isCriticHidden: false };
+
+/** Answers `$` calls, with `reply` standing in for the helper process. */
+function host(on, reply) {
+	const seen = { actions: [], logs: [], statuses: [] };
+	on("session.start", () => ({ cwd: "/work" }));
+	on("session.cwd", () => ({ value: "/work" }));
+	on("session.id", () => ({ value: "session-1" }));
+	on("command.register", () => ({ value: undefined }));
+	on("ui.log", (_$, event) => {
+		seen.logs.push(event.text);
+		return { value: undefined };
+	});
+	on("ui.status", (_$, event) => {
+		seen.statuses.push(event.text);
+		return { value: undefined };
+	});
+	on("process.run", (_$, event) => {
+		const request = JSON.parse(event.init.stdin);
+		seen.actions.push(request.action);
+		const stdout = JSON.stringify({ ...VISIBLE, ...reply(request) });
+		return { value: { exitCode: 0, stdout, stderr: "" } };
+	});
+	return seen;
+}
+
+test("commands go to the helper and stay out of the Actor's context", async ($, on) => {
+	const seen = host(on, ({ text }) => ({ text: `ran ${text}`, problems: ["Ignored config"] }));
+	await $.session.start(START);
+	expect(seen.logs).toEqual(["Ignored config"]);
+	const result = await $.command.run({ command: "actor-critic", args: "show critic" });
+	expect(result.text).toBe(undefined);
+	expect(seen.logs[1]).toBe("ran show critic");
+	const note = await $.command.run({ command: "critic", args: "check types" });
+	expect(note.isTextDisplayOnly).toBe(true);
+	expect(seen.actions).toEqual(["start", "command", "note"]);
 });
 
-test("checkpoint queues an optional free-text clarification and continues review", async ($, on) => {
-  let reachedNext = false;
-  let queuedPrompt = "";
-  let processCalls = 0;
-  on("session.start", () => ({ cwd: "/work" }));
-  on("command.register", () => ({ value: undefined }));
-  on("session.cwd", () => ({ value: "/work" }));
-  on("session.id", () => ({ value: "session-2" }));
-  on("env.get", () => ({ value: undefined }));
-  on("process.run", (_$, event) => {
-    processCalls += 1;
-    if (event.argv[1].endsWith("/scripts/checkpoint.mjs")) {
-      return { value: { exitCode: 0, stdout: JSON.stringify({ enabled: true, question: "Optional addition?", generation: 3, taskId: "task-A" }), stderr: "" } };
-    }
-    expect(event.argv[1]).toContain("queue-checkpoint.mjs");
-    const input = JSON.parse(event.init.stdin);
-    queuedPrompt = input.text;
-    expect(input.generation).toBe(3);
-    expect(input.task_id).toBe("task-A");
-    return { value: { exitCode: 0, stdout: JSON.stringify({ accepted: true }), stderr: "" } };
-  });
-  on("tool.check", () => ({ decision: "allow" }));
-  on("tool.call", (_$, event) => {
-    if (event.tool === "AskUserQuestion") {
-      return { result: { answers: { [event.questions[0].question]: "  first line\nsecond line  \n" } } };
-    }
-    return { result: "ok" };
-  });
-  on("classic.Stop", () => {
-    reachedNext = true;
-    return {};
-  });
-  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
-  await $.classic.Stop({ session_id: "session-2", cwd: "/work", last_assistant_message: "done" });
-  if (!reachedNext) throw new Error(JSON.stringify({ queuedPrompt, processCalls }));
-  expect(queuedPrompt).toBe("  first line\nsecond line  \n");
-  expect(processCalls).toBe(2);
+test("prints the Critic's work while it reviews", async ($, on) => {
+	const clock = mock.clock(on);
+	const seen = host(on, () => ({ isActive: true, task: "t", question: "", feed: "/feed" }));
+	let file = "";
+	on("fs.read", () => ({ value: file }));
+	on("classic.Stop", async () => {
+		file =
+			'{"kind":"text","text":"Checking."}\n{"kind":"tool","id":"1","name":"Bash","detail":"npm test","status":"running"}\n';
+		await clock.advance(1000);
+		file += '{"kind":"tool","id":"1","name":"Bash","detail":"npm test","status":"done"}\n{"half';
+		return {};
+	});
+	await $.session.start(START);
+	await $.classic.Stop({ session_id: "session-1" });
+	expect(seen.logs).toEqual(["Checking.", "✓ Bash npm test"]);
+	expect(seen.statuses[0]).toBe("Critic · 1s · … Bash npm test");
+	expect(seen.statuses.at(-1)).toBe(undefined);
 });
 
-test("a stale checkpoint token cannot enqueue after off/on and a new task", async ($, on) => {
-  let reachedNext = false;
-  let queueAttempted = false;
-  on("session.start", () => ({ cwd: "/work" }));
-  on("command.register", () => ({ value: undefined }));
-  on("session.cwd", () => ({ value: "/work" }));
-  on("session.id", () => ({ value: "session-reused" }));
-  on("env.get", () => ({ value: undefined }));
-  on("process.run", (_$, event) => {
-    if (event.argv[1].endsWith("/scripts/checkpoint.mjs"))
-      return { value: { exitCode: 0, stdout: JSON.stringify({ enabled: true, question: "Optional clarification?", generation: 9, taskId: "task-A" }), stderr: "" } };
-    expect(event.argv[1]).toContain("queue-checkpoint.mjs");
-    queueAttempted = true;
-    expect(JSON.parse(event.init.stdin).text).toBe("STALE_INPUT");
-    return { value: { exitCode: 0, stdout: JSON.stringify({ accepted: false }), stderr: "" } };
-  });
-  on("tool.call", () => ({ result: { answers: { "Optional clarification?": "STALE_INPUT" } } }));
-  on("classic.Stop", () => {
-    reachedNext = true;
-    return {};
-  });
-  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
-  const result = await $.classic.Stop({ session_id: "session-reused", cwd: "/work", last_assistant_message: "old task output" });
-  expect(queueAttempted).toBe(true);
-  expect(reachedNext).toBe(false);
-  expect(result).toEqual({});
+test("show: actor keeps only the status line, show: critic hides the Actor", async ($, on) => {
+	const clock = mock.clock(on);
+	let view = { isActorHidden: false, isCriticHidden: true };
+	const seen = host(on, () => ({ isActive: true, question: "", feed: "/feed", ...view }));
+	on("fs.read", () => ({ value: '{"kind":"text","text":"Checking."}\n' }));
+	on("classic.Stop", async () => {
+		await clock.advance(1000);
+		return {};
+	});
+	await $.session.start(START);
+	await $.classic.Stop({ session_id: "session-1" });
+	expect(seen.logs).toEqual([]);
+	expect(seen.statuses[0]).toBe("Critic · 1s");
+
+	const site = {
+		plugin: "claude-code",
+		component: "AssistantMessage",
+		surface: "terminal",
+		requestId: "m1",
+		props: { text: "Actor text", isFirstOfReply: true },
+	};
+	const shown = await $.ui.mount(site);
+	expect(await shown.keepsBeneath()).toBe(true);
+	view = { isActorHidden: true, isCriticHidden: false };
+	await $.command.run({ command: "actor-critic", args: "show critic" });
+	const hidden = await $.ui.mount({ ...site, requestId: "m2" });
+	expect(await hidden.keepsBeneath()).toBe(false);
 });
 
-test("off cancels the pending Stop continuation without a late answer", async ($, on) => {
-  /** @type {() => void} */
-  let startAsk = () => {};
-  const askStarted = new Promise<void>((resolve) => (startAsk = resolve));
-  on("session.start", () => ({ cwd: "/work" }));
-  on("command.register", () => ({ value: undefined }));
-  on("session.cwd", () => ({ value: "/work" }));
-  on("session.id", () => ({ value: "session-pending" }));
-  on("env.get", () => ({ value: undefined }));
-  on("process.run", (_$, event) => {
-    if (event.argv[1].endsWith("/scripts/checkpoint.mjs"))
-      return { value: { exitCode: 0, stdout: JSON.stringify({ enabled: true, question: "Optional clarification?", generation: 1, taskId: "task-A" }), stderr: "" } };
-    return { value: { exitCode: 0, stdout: JSON.stringify({ reason: "disabled" }), stderr: "" } };
-  });
-  on("tool.call", (_$, event) => {
-    if (event.tool === "AskUserQuestion") {
-      startAsk();
-      return new Promise(() => {});
-    }
-    return { result: "ok" };
-  });
-  await $.session.start({ surface: "terminal", isInteractive: true, cwd: "/work" });
-  const stopping = $.classic.Stop({ session_id: "session-pending", cwd: "/work", last_assistant_message: "old output" });
-  await askStarted;
-  await $.command.run({ command: "actor-critic", args: "off --test" });
-  expect(await stopping).toEqual({});
+test("asks for a note, and stops when the task is gone", async ($, on) => {
+	mock.clock(on);
+	let isCurrent = true;
+	const notes = [];
+	host(on, (request) => {
+		if (request.action === "note") {
+			notes.push([request.task, request.text]);
+		}
+		return { isActive: true, task: "t1", question: "Anything to add?", feed: "/feed", isCurrent };
+	});
+	let reviews = 0;
+	on("fs.read", () => ({ value: "" }));
+	on("tool.check", () => ({ decision: "allow" }));
+	on("tool.call", (_$, event) => ({
+		result: { answers: { [event.questions[0].question]: "  two\nlines " } },
+	}));
+	on("classic.Stop", () => {
+		reviews += 1;
+		return {};
+	});
+	await $.session.start(START);
+	await $.classic.Stop({ session_id: "session-1" });
+	expect(notes).toEqual([["t1", "  two\nlines "]]);
+	expect(reviews).toBe(1);
+	isCurrent = false;
+	await $.classic.Stop({ session_id: "session-1" });
+	expect(reviews).toBe(1);
 });
 
-test("headless sessions skip the checkpoint and allow the normal review hook", async ($, on) => {
-  let reachedNext = false;
-  on("session.start", () => ({ cwd: "/work" }));
-  on("command.register", () => ({ value: undefined }));
-  on("classic.Stop", () => {
-    reachedNext = true;
-    return {};
-  });
-  await $.session.start({ surface: "terminal", isInteractive: false, cwd: "/work" });
-  await $.classic.Stop({ session_id: "session-3", cwd: "/work", last_assistant_message: "done" });
-  expect(reachedNext).toBe(true);
+test("off closes an open question without a review", async ($, on) => {
+	mock.clock(on);
+	host(on, () => ({ isActive: true, task: "t1", question: "Anything to add?", feed: "/feed" }));
+	let isAsked = () => {};
+	const asked = new Promise((resolve) => {
+		isAsked = resolve;
+	});
+	let reviews = 0;
+	on("tool.check", () => ({ decision: "allow" }));
+	on("tool.call", () => {
+		isAsked();
+		return new Promise(() => {});
+	});
+	on("classic.Stop", () => {
+		reviews += 1;
+		return {};
+	});
+	await $.session.start(START);
+	const stopped = $.classic.Stop({ session_id: "session-1" });
+	await asked;
+	await $.command.run({ command: "actor-critic", args: "off" });
+	expect(await stopped).toEqual({});
+	expect(reviews).toBe(0);
 });
 
-test("actor language is appended as private prompt context without rewriting user text", async ($, on) => {
-  on("session.cwd", () => ({ value: "/work" }));
-  on("session.id", () => ({ value: "session-4" }));
-  on("process.run", () => ({ value: { exitCode: 0, stdout: JSON.stringify({ instruction: "Reply in Russian." }), stderr: "" } }));
-  on("prompt.submit", (_$, event) => ({ text: event.text, context: event.context }));
-  const result = await $.prompt.submit({ text: "Keep this task verbatim." });
-  expect(result.text).toBe("Keep this task verbatim.");
-  expect(result.context).toEqual(["Reply in Russian."]);
+test("criticFirst replaces or drops the user's request", async ($, on) => {
+	let plan = { prompt: "Add clamp() with tests.", review: "Added the tests." };
+	const seen = host(on, ({ action }) => (action === "plan" ? plan : {}));
+	on("prompt.submit", (_$, event) => ({ text: event.text }));
+	await $.session.start(START);
+	expect((await $.prompt.submit({ text: "clamp pls" })).text).toBe("Add clamp() with tests.");
+	expect(seen.logs).toEqual(["Added the tests."]);
+	plan = { drop: "Already done." };
+	expect((await $.prompt.submit({ text: "clamp pls" })).drop).toBe("Already done.");
+	plan = {};
+	expect((await $.prompt.submit({ text: "as typed" })).text).toBe("as typed");
+});
+
+test("an interrupted turn ends the task", async ($, on) => {
+	const seen = host(on, () => ({}));
+	on("turn.complete", () => ({ text: "" }));
+	await $.session.start(START);
+	await $.turn.complete({ reason: "answer", text: "ok", durationMs: 1 });
+	await $.turn.complete({ reason: "aborted", text: "", durationMs: 1, agentId: "sub" });
+	expect(seen.actions).toEqual(["start"]);
+	await $.turn.complete({ reason: "aborted", text: "", durationMs: 1 });
+	expect(seen.actions).toEqual(["start", "interrupted"]);
 });

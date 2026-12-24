@@ -1,14 +1,14 @@
 {
-  "name": "claude-code-actor-critic",
-  "description": "Actor-Critic workflow plugin for Claude Code.",
-  "owner": {
-    "name": "Oleg Baryshnikov"
-  },
-  "plugins": [
-    {
-      "name": "actor-critic",
-      "source": "./",
-      "description": "Independent Critic reviews Actor work and routes actionable follow-ups through Claude Code hooks."
-    }
-  ]
+	"name": "claude-code-actor-critic",
+	"description": "Actor-Critic workflow plugin for Claude Code.",
+	"owner": {
+		"name": "Oleg Baryshnikov"
+	},
+	"plugins": [
+		{
+			"name": "actor-critic",
+			"source": "./",
+			"description": "Independent Critic reviews Actor work and routes actionable follow-ups through Claude Code hooks."
+		}
+	]
 }
