@@ -14,6 +14,7 @@ export interface CriticTurn {
 	readonly finish?: { readonly summary?: string };
 	/** Exit with this code and stderr text. */
 	readonly crash?: string;
+	readonly errors?: readonly string[];
 	readonly hang?: true;
 	/** The user types this while the Critic works. */
 	readonly note?: string;
@@ -44,7 +45,7 @@ answer("t1");
 for (const [name, input] of [["submit_followup", turn.followup], ["finish_task", turn.finish]]) {
 	if (input) { say({ type: "tool_use", id: name, name: "mcp__actor-critic__" + name, input }); answer(name); }
 }
-send({ type: "result", subtype: "success", is_error: false, result: "" });
+send({ type: "result", subtype: "success", is_error: Boolean(turn.errors), result: "", errors: turn.errors });
 `;
 
 export class Session {

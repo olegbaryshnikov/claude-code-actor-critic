@@ -115,7 +115,14 @@ class Turn {
 			const wait = formatDuration(Number(event["retry_delay_ms"]));
 			this.#feed.notice(`${textOf(event["error"])} (retry ${String(event["attempt"])} in ${wait})`);
 		} else if (event["type"] === "result" && event["is_error"] === true) {
-			this.#error = textOf(event["result"]) || "Claude Code reported an error";
+			const result = textOf(event["result"]);
+			const errors = Array.isArray(event["errors"])
+				? event["errors"]
+						.map(textOf)
+						.filter((item) => item !== "")
+						.join("; ")
+				: "";
+			this.#error = result || errors || "Claude Code reported an error";
 		}
 	}
 

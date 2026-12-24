@@ -314,3 +314,22 @@ it("sends the Critic everything the Actor wrote in this turn, and nothing else",
 	session.stop("Three.", { transcript_path: transcript, prompt_id: "p" });
 	assert.match(session.prompts()[0] ?? "", /# Its output\nOne\.\n\nTwo\.\n\nThree\.\n\n/);
 });
+
+it("uses configured prompts.actorInitial and task in the Actor context", () => {
+	const session = open({
+		prompts: { actorInitial: "[ACTOR TASK] {{task}} :: {{languageInstruction}}" },
+	});
+	const result = session.prompt("Build it.");
+	const hook = result["hookSpecificOutput"] as { additionalContext: string };
+	assert.match(hook.additionalContext, /\[ACTOR TASK\] Build it\./);
+});
+
+it("uses the errors array when Claude reports an error without a result", () => {
+	const session = open();
+	session.critic({ errors: ["primary failure", "secondary failure"] });
+	session.prompt("Task.");
+	assert.match(
+		String(session.stop("Done.")["systemMessage"]),
+		/primary failure; secondary failure/,
+	);
+});

@@ -1,7 +1,7 @@
 /** UserPromptSubmit hook: starts a task, or passes what the user types during one to the Critic. */
 import { loadSettings } from "./config.ts";
 import { isBlank } from "./core/decision.ts";
-import { resolvePrompts } from "./core/prompts.ts";
+import { actorPrompt, resolvePrompts } from "./core/prompts.ts";
 import { createTask, openState, readInput, type State } from "./state.ts";
 
 const OWN_COMMAND = /^\/(?:actor-critic(?::\S+)?|critic)(?:\s|$)/;
@@ -20,7 +20,11 @@ function handlePrompt(state: State, prompt: string): unknown {
 		return { decision: "block", reason: "Sent to the Critic." };
 	}
 	state.task = state.task === null ? createTask(prompt) : { ...state.task, isPlanned: false };
-	const additionalContext = resolvePrompts(settings).actorLanguage;
+	const prompts = resolvePrompts(settings);
+	const additionalContext =
+		prompts.custom.actorInitial === undefined
+			? prompts.actorLanguage
+			: actorPrompt(prompts, prompt);
 	return additionalContext === ""
 		? undefined
 		: { hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext } };
