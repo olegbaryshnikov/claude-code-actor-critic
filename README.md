@@ -6,9 +6,9 @@ A plugin for [Claude Code](https://code.claude.com). You describe a task and the
 normal session, works on it. Then the **Critic**, a second Claude Code session in the same folder,
 reads the files, runs the checks and sends the Actor back to work until the task is really done.
 
-![The Critic asks for a simpler parser, the Actor applies it and 21 tests pass](docs/demos/actor-critic-live.gif)
+![An English-speaking Actor builds a duration CLI; the Russian-speaking Critic inspects the code, reruns 12 tests and finishes](docs/demos/actor-critic-live.gif)
 
-_Real model calls, waiting times shortened. The captions are not part of the plugin._
+_Real run · Actor EN / Critic RU · `show: "both"`. Chronological replay, not native UI; waits shortened and tool output excerpted._
 
 ## How it works
 
