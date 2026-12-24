@@ -33,3 +33,4 @@ Needs Node.js 22.18, because the hooks are TypeScript now.
 - `/actor-critic off` could not stop a running review.
 - `cd` during a task lost the state of the session.
 - Plain text from the Critic, without a tool call, now counts as a follow-up, like in the pi version.
+- A line of output from Claude Code that is not JSON (a warning, for example) stopped the review with an error.

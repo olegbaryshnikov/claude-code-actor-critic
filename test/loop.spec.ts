@@ -103,6 +103,13 @@ describe("the loop", () => {
 	});
 });
 
+it("ignores output lines that are not JSON instead of failing the review", () => {
+	const session = open();
+	session.critic({ noise: "WARNING: {not json", ...ACCEPT });
+	session.prompt("$actor-critic Task.");
+	assert.deepEqual(session.stop("Done."), { systemMessage: "Verified." });
+});
+
 describe("notes", () => {
 	it("keeps what the user types during a task from the Actor and gives it to the Critic", () => {
 		const session = open();

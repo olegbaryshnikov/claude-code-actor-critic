@@ -17,6 +17,8 @@ export interface CriticTurn {
 	readonly hang?: true;
 	/** The user types this while the Critic works. */
 	readonly note?: string;
+	/** Printed before the events, as warnings or partial output sometimes are. */
+	readonly noise?: string;
 }
 
 const FAKE_CLAUDE = `#!/usr/bin/env node
@@ -29,6 +31,7 @@ const turns = JSON.parse(fs.readFileSync(dir + "/turns.json", "utf8"));
 const turn = turns.shift();
 fs.writeFileSync(dir + "/turns.json", JSON.stringify(turns));
 const send = (event) => console.log(JSON.stringify({ session_id: "critic-1", ...event }));
+if (turn.noise) console.log(turn.noise);
 send({ type: "system", subtype: "init" });
 if (turn.hang) { setInterval(() => {}, 1000); return; }
 if (turn.crash) { console.error(turn.crash); process.exit(1); }

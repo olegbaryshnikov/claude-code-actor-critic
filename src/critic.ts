@@ -56,6 +56,23 @@ function claudeArguments({ prompt, session, settings }: CriticRequest): string[]
 	];
 }
 
+type Event = Readonly<Record<string, unknown>>;
+
+/** `claude -p` prints one JSON object per line. Anything else is ignored, not fatal. */
+function parseEvent(line: string): Event | undefined {
+	let value: unknown;
+	try {
+		value = JSON.parse(line);
+	} catch {
+		return undefined;
+	}
+	return isRecord(value) ? value : undefined;
+}
+
+function textOf(value: unknown): string {
+	return typeof value === "string" ? value : "";
+}
+
 /** Follows the JSON events of `claude -p` and collects the Critic's decision. */
 class Turn {
 	session: string;
@@ -81,23 +98,24 @@ class Turn {
 	}
 
 	read(line: string): void {
-		const event: unknown = JSON.parse(line);
-		if (!isRecord(event)) {
+		const event = parseEvent(line);
+		if (event === undefined) {
 			return;
 		}
 		if (typeof event["session_id"] === "string") {
 			this.session = event["session_id"];
 		}
 		if (event["type"] === "assistant" || event["type"] === "user") {
-			const content = isRecord(event["message"]) ? event["message"]["content"] : undefined;
+			const message = isRecord(event["message"]) ? event["message"] : {};
+			const content: unknown = message["content"];
 			for (const block of Array.isArray(content) ? content : []) {
 				this.#readBlock(block);
 			}
 		} else if (event["subtype"] === "api_retry") {
 			const wait = formatDuration(Number(event["retry_delay_ms"]));
-			this.#feed.notice(`${String(event["error"])} (retry ${String(event["attempt"])} in ${wait})`);
+			this.#feed.notice(`${textOf(event["error"])} (retry ${String(event["attempt"])} in ${wait})`);
 		} else if (event["type"] === "result" && event["is_error"] === true) {
-			this.#error = String(event["result"] ?? event["errors"] ?? "Claude Code reported an error");
+			this.#error = textOf(event["result"]) || "Claude Code reported an error";
 		}
 	}
 
@@ -106,14 +124,14 @@ class Turn {
 			return;
 		}
 		if (block["type"] === "text") {
-			this.#text = String(block["text"]);
+			this.#text = textOf(block["text"]);
 			// After its decision the Critic only confirms that it is done.
 			if (this.#decisions.length === 0) {
 				this.#feed.text(this.#text);
 			}
 		} else if (block["type"] === "tool_use") {
-			const id = String(block["id"]);
-			const name = String(block["name"]);
+			const id = textOf(block["id"]);
+			const name = textOf(block["name"]);
 			if (HANDOFF_TOOLS.includes(name)) {
 				const args = isRecord(block["input"]) ? block["input"] : {};
 				this.#handoffs.set(id, readDecision(name.slice(TOOL_PREFIX.length), args));
@@ -121,7 +139,7 @@ class Turn {
 				this.#feed.toolStarted(id, name, block["input"]);
 			}
 		} else if (block["type"] === "tool_result") {
-			const id = String(block["tool_use_id"]);
+			const id = textOf(block["tool_use_id"]);
 			const isError = block["is_error"] === true;
 			const decision = this.#handoffs.get(id);
 			if (decision === undefined) {
