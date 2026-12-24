@@ -11,10 +11,10 @@ const prompt = String(input.prompt ?? "");
 const command = prompt.trim();
 
 const response = transactState(input, (state) => {
-  /** @type {Pick<import("./runtime-types.d.ts").ActorCriticConfig, "enabled" | "midTaskInputTarget">} */
+  /** @type {Pick<import("./runtime-types.d.ts").ActorCriticConfig, "enabled" | "midTaskInputRecipient">} */
   let config = {
     enabled: DEFAULT_CONFIG.enabled,
-    midTaskInputTarget: DEFAULT_CONFIG.midTaskInputTarget,
+    midTaskInputRecipient: DEFAULT_CONFIG.midTaskInputRecipient,
   };
   try {
     config = loadConfig(process.env, state.runtimeOverrides ?? {});
@@ -63,11 +63,10 @@ const response = transactState(input, (state) => {
     const overrides = { ...(state.runtimeOverrides ?? {}) };
     const [key, ...parts] = action.split(/\s+/);
     const value = parts.join(" ");
-    if (key === "framing" && ["user", "critique"].includes(value))
-      overrides.followupFraming = value;
+    if (key === "framing" && ["user", "critique"].includes(value)) overrides.followupFormat = value;
     else if (key === "mid-task" && ["critic", "actor"].includes(value))
-      overrides.midTaskInputTarget = value;
-    else if (key === "max" && /^\d+$/.test(value)) overrides.maxIterations = Number(value);
+      overrides.midTaskInputRecipient = value;
+    else if (key === "max" && /^\d+$/.test(value)) overrides.maxCriticRounds = Number(value);
     else if (key === "model" && value)
       overrides.criticModel = ["default", "off"].includes(value) ? null : value;
     else if ((key === "actor-lang" || key === "critic-lang") && value) {
@@ -83,7 +82,7 @@ const response = transactState(input, (state) => {
         }
       }
     } else if (key === "checkpoint" && ["on", "off"].includes(value)) {
-      overrides.criticReviewCheckpoint = value === "on";
+      overrides.askBeforeCriticReview = value === "on";
     } else if (key === "formulate") {
       return reply("Task formulation with the Critic is not supported in this build.");
     } else {
@@ -110,7 +109,7 @@ const response = transactState(input, (state) => {
   }
   if (command.startsWith("/")) return undefined;
   if (!state.enabled || config.enabled === false || state.phase === "finished") return undefined;
-  if (config.midTaskInputTarget === "actor" && state.phase !== "idle") return undefined;
+  if (config.midTaskInputRecipient === "actor" && state.phase !== "idle") return undefined;
   if (!prompt.trim()) return undefined;
   if (state.phase === "idle") {
     state.generation += 1;

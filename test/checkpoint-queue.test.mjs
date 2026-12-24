@@ -15,7 +15,7 @@ test("checkpoint enqueue preserves exact text and rejects stale task generations
     const env = { ...process.env, HOME: dir, ACTOR_CRITIC_STATE_DIR: join(dir, "state") };
     const configDir = join(dir, ".claude", "actor-critic");
     mkdirSync(configDir, { recursive: true });
-    writeFileSync(join(configDir, "config.json"), JSON.stringify({ criticReviewCheckpoint: true }));
+    writeFileSync(join(configDir, "config.json"), JSON.stringify({ askBeforeCriticReview: true }));
     const state = { ...freshState("s1"), phase: "active", taskId: "task-A", generation: 3 };
     const path = statePathFor(input, env);
     saveState(path, state);

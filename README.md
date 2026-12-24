@@ -49,9 +49,11 @@ Create `~/.claude/actor-critic/config.json` (directory permissions are private t
 ```json
 {
   "enabled": true,
-  "followupFraming": "user",
-  "criticReviewCheckpoint": false,
-  "maxIterations": 10,
+  "followupFormat": "user",
+  "askBeforeCriticReview": false,
+  "maxCriticRounds": 10,
+  "displayMode": "both",
+  "languageRules": false,
   "actorLanguage": "en",
   "criticLanguage": "en",
   "criticThinkingLevel": "high",
@@ -59,7 +61,7 @@ Create `~/.claude/actor-critic/config.json` (directory permissions are private t
 }
 ```
 
-`maxIterations: 0` means unlimited. Supported locales: `en`, `ru`, `zh-CN`, `es`, `pt`, `fr`, `de`, `ja`, `ko`, `ar`, `hi`. Critic tools map to Claude Code's built-ins (`read`→Read, `find`/`ls`→Glob). Model and iteration can also be overridden using `ACTOR_CRITIC_MODEL` and `ACTOR_CRITIC_MAX_ITERATIONS`. Claude Code's normal model/auth settings supply the credentials and API endpoint to the Critic child process.
+`maxCriticRounds: 0` means unlimited. `displayMode: "actor"` hides Critic reviews and completion summaries; `"critic"` is not offered because Claude Code renders the Actor's own replies and hooks cannot hide them. `languageRules: true` adds explicit per-recipient language rules (each agent writes to the user in its language and to the other agent in that agent's language). Renamed settings: `followupFraming`→`followupFormat`, `midTaskInputTarget`→`midTaskInputRecipient`, `formulateTaskWithCritic`→`criticFormulatesTask`, `criticReviewCheckpoint`→`askBeforeCriticReview`, `maxIterations`→`maxCriticRounds`. Supported locales: `en`, `ru`, `zh-CN`, `es`, `pt`, `fr`, `de`, `ja`, `ko`, `ar`, `hi`. Critic tools map to Claude Code's built-ins (`read`→Read, `find`/`ls`→Glob). Model and iteration can also be overridden using `ACTOR_CRITIC_MODEL` and `ACTOR_CRITIC_MAX_CRITIC_ROUNDS`. Claude Code's normal model/auth settings supply the credentials and API endpoint to the Critic child process.
 
 ## Security and operational behavior
 

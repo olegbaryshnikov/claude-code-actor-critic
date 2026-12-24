@@ -24,7 +24,7 @@ try {
   console.error(`[actor-critic] ${error instanceof Error ? error.message : String(error)}`);
   process.exit(0);
 }
-const MAX_ITERATIONS = config.maxIterations;
+const MAX_CRITIC_ROUNDS = config.maxCriticRounds;
 const enabled = config.enabled && state.enabled !== false;
 /** @param {unknown} payload */
 function respond(payload) {
@@ -218,7 +218,9 @@ try {
       throw new Error("Critic returned a missing or invalid structured handoff.");
 
     const nextState =
-      decision.kind === "followup" && MAX_ITERATIONS > 0 && snapshot.iteration >= MAX_ITERATIONS
+      decision.kind === "followup" &&
+      MAX_CRITIC_ROUNDS > 0 &&
+      snapshot.iteration >= MAX_CRITIC_ROUNDS
         ? {
             ...snapshot,
             phase: "idle",
@@ -250,22 +252,29 @@ try {
             };
     const committed = commitReviewState(statePath, snapshot, nextState, consumedIds);
     if (committed.committed) {
+      const showCriticOutput = config.displayMode === "both";
       if (nextState.lastOutcome === "max_iterations") {
         respond({
-          systemMessage: `[actor-critic] Maximum follow-up iterations (${MAX_ITERATIONS}) reached; allowing the turn to stop.`,
+          systemMessage: `[actor-critic] Maximum follow-up iterations (${MAX_CRITIC_ROUNDS}) reached; allowing the turn to stop.`,
         });
       } else if (decision.kind === "followup") {
         const reason =
-          config.followupFraming === "critique"
+          config.followupFormat === "critique"
             ? formatCritiqueMessage(config.prompts, decision.prompt)
             : decision.prompt;
         respond({
           decision: "block",
           reason,
-          ...(decision.review === undefined ? {} : { systemMessage: decision.review }),
+          ...(showCriticOutput && decision.review !== undefined
+            ? { systemMessage: decision.review }
+            : {}),
         });
       } else {
-        respond({ systemMessage: resolveCompletionMessage(config.prompts, decision.summary) });
+        respond(
+          showCriticOutput
+            ? { systemMessage: resolveCompletionMessage(config.prompts, decision.summary) }
+            : {},
+        );
       }
       process.exit(0);
     }

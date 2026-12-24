@@ -64,10 +64,10 @@ test("mid-task prompts are held privately for Critic; slash commands remain usab
     const changed = invoke("/actor-critic framing critique", true);
     assert.match(JSON.parse(changed.stdout).reason, /setting updated/);
     const afterCommand = JSON.parse(readFileSync(join(dir, "state", id), "utf8"));
-    assert.equal(afterCommand.runtimeOverrides.followupFraming, "critique");
+    assert.equal(afterCommand.runtimeOverrides.followupFormat, "critique");
     assert.equal(invoke("/actor-critic framing user").stdout, "");
     assert.equal(
-      JSON.parse(readFileSync(join(dir, "state", id), "utf8")).runtimeOverrides.followupFraming,
+      JSON.parse(readFileSync(join(dir, "state", id), "utf8")).runtimeOverrides.followupFormat,
       "critique",
     );
     assert.equal(invoke("/actor-critic checkpoint on", true).status, 0);

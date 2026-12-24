@@ -23,7 +23,7 @@ const accepted = transactState(input, (state) => {
   )
     return false;
   const config = loadConfig(process.env, state.runtimeOverrides ?? {});
-  if (!config.enabled || !config.criticReviewCheckpoint) return false;
+  if (!config.enabled || !config.askBeforeCriticReview) return false;
   state.clarifications.push({
     id: randomUUID(),
     text: input.text,

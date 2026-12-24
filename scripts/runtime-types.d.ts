@@ -74,11 +74,13 @@ export type SupportedLocale =
 
 export type ActorCriticConfig = {
   enabled: boolean;
-  followupFraming: "user" | "critique";
-  midTaskInputTarget: "critic" | "actor";
-  formulateTaskWithCritic: boolean;
-  criticReviewCheckpoint: boolean;
-  maxIterations: number;
+  followupFormat: "user" | "critique";
+  midTaskInputRecipient: "critic" | "actor";
+  criticFormulatesTask: boolean;
+  askBeforeCriticReview: boolean;
+  maxCriticRounds: number;
+  displayMode: "both" | "actor";
+  languageRules: boolean;
   actorLanguage?: SupportedLocale;
   criticLanguage?: SupportedLocale;
   criticModel?: string;

@@ -13,7 +13,7 @@ process.stdout.write(
       state.enabled !== false &&
       ["active", "reviewing"].includes(state.phase) &&
       typeof state.taskId === "string" &&
-      config.criticReviewCheckpoint,
+      config.askBeforeCriticReview,
     question: config.prompts.reviewCheckpointQuestion,
     generation: state.generation,
     taskId: state.taskId,

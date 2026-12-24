@@ -16,7 +16,7 @@ mkdirSync(join(home, ".claude", "actor-critic"), { recursive: true });
 writeFileSync(join(project, "proof.txt"), "SCRIPTED_FILE_CONTENT\n");
 writeFileSync(
   join(home, ".claude", "actor-critic", "config.json"),
-  JSON.stringify({ criticModel: "claude-haiku-4-5-20251001", maxIterations: 4 }),
+  JSON.stringify({ criticModel: "claude-haiku-4-5-20251001", maxCriticRounds: 4 }),
 );
 writeFileSync(
   join(workspace, "settings.json"),

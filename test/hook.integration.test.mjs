@@ -40,7 +40,7 @@ test("Stop hook hands off verbatim follow-up and resumes Critic session to finis
       ...process.env,
       CLAUDE_BIN: process.execPath,
       ACTOR_CRITIC_STATE_DIR: join(dir, "state"),
-      ACTOR_CRITIC_MAX_ITERATIONS: "1",
+      ACTOR_CRITIC_MAX_CRITIC_ROUNDS: "1",
       ACTOR_CRITIC_COMMAND_MODE: "1",
     };
     env.CLAUDE_BIN = `${process.execPath} ${fakeClaude}`;
