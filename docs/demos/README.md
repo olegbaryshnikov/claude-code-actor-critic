@@ -3,6 +3,8 @@
 Real `claude-haiku-5-5` calls on main `2031b428503f3e50eefb98caa35a67f603efef02`; no scripted model responses.
 The chronological replay uses the project's established visual theme, not a native TUI capture.
 Exact message paragraphs and marked code/test excerpts are shown; workspace paths are shortened.
+A three-second opening shows the original user task before the Critic starts; only the final workflow-instruction paragraph is omitted and labeled. The remaining recorded frames and their timings are unchanged.
+
 Idle time and repetitive setup are omitted. No reasoning blocks are included.
 
 ## Recorded workflow
