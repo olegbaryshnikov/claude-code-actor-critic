@@ -31,6 +31,7 @@ Needs Node.js 22.18, because the hooks are TypeScript now.
 - After an interrupted turn or a failed review, your next prompt was swallowed as a note to the Critic.
 - A hook that was killed at the wrong moment blocked every later prompt.
 - `/actor-critic off` could not stop a running review.
+- A late cancellation from an older task could clear its replacement task.
 - `cd` during a task lost the state of the session.
 - Plain text from the Critic, without a tool call, now counts as a follow-up, like in the pi version.
 - A line of output from Claude Code that is not JSON (a warning, for example) stopped the review with an error.

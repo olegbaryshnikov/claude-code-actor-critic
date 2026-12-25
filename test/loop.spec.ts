@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { Store } from "../src/core/store.ts";
+import { watchTask } from "../src/loop.ts";
+import { createState, createTask, type State } from "../src/state.ts";
 import { Session } from "./session.ts";
 
 const sessions: Session[] = [];
@@ -22,6 +26,33 @@ const FIX = { followup: { prompt: "Handle NaN.", review: "NaN is missing." } } a
 const ACCEPT = { finish: { summary: "Verified." } } as const;
 
 describe("the loop", () => {
+	it("aborts a cancelled old task without clearing its replacement", () => {
+		const directory = mkdtempSync(join(tmpdir(), "claude-cancel-race-"));
+		let watcher: ReturnType<typeof watchTask> | undefined;
+		try {
+			const store = new Store<State>(
+				join(directory, "state.json"),
+				createState,
+				(value): value is State =>
+					typeof value === "object" && value !== null && "version" in value && value.version === 2,
+			);
+			const oldTask = createTask("old");
+			store.update((state) => {
+				state.task = oldTask;
+			});
+			watcher = watchTask(store, oldTask);
+			const newTask = createTask("replacement");
+			store.update((state) => {
+				state.task = newTask;
+			});
+			process.emit("SIGTERM");
+			assert.equal(watcher.signal.aborted, true);
+			assert.equal(store.read().task?.id, newTask.id);
+		} finally {
+			watcher?.close();
+			rmSync(directory, { recursive: true, force: true });
+		}
+	});
 	it("sends the Actor back to work until the Critic accepts", () => {
 		const session = open();
 		session.critic(FIX, ACCEPT);
