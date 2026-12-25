@@ -24,11 +24,18 @@ const MAX_NOTE_PASSES = 4;
 const TIME_LIMIT_MS = 590_000;
 
 /** Aborts when the task is cancelled or replaced, when time is up, or when the hook is killed. */
-function watchTask(store: Store<State>, task: Task): { signal: AbortSignal; close: () => void } {
+export function watchTask(
+	store: Store<State>,
+	task: Task,
+): { signal: AbortSignal; close: () => void } {
 	const controller = new AbortController();
 	const abort = () => controller.abort();
 	const cancel = () => {
-		store.update((state) => endTask(state));
+		store.update((state) => {
+			if (state.task?.id === task.id) {
+				endTask(state);
+			}
+		});
 		abort();
 	};
 	const timer = setTimeout(abort, TIME_LIMIT_MS);
